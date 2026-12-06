@@ -4,4 +4,4 @@ packages:
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - raw_lib@2.4.0
+  - raw_lib@2.4.0 || 2.4.1

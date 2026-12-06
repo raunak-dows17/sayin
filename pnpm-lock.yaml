@@ -38,8 +38,8 @@ importers:
         specifier: ^11.0.0
         version: 11.0.0
       raw_lib:
-        specifier: ^2.4.0
-        version: 2.4.0(pg@8.23.1)(ws@8.23.1)
+        specifier: ^2.4.1
+        version: 2.4.1(pg@8.23.1)(ws@8.23.1)
       ws:
         specifier: ^8.18.0
         version: 8.23.1
@@ -1033,8 +1033,8 @@ packages:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
     engines: {node: '>= 0.10'}
 
-  raw_lib@2.4.0:
-    resolution: {integrity: sha512-U9v+bS3JRO1l9GYxSqg52FyM4GnvvZG+vVD328Gt55kc/Jk7XZXmbKb/Aqom2muzusamD513+Ux18X4vWRoxLQ==}
+  raw_lib@2.4.1:
+    resolution: {integrity: sha512-9KMK19mYBvzrlWg89oqc4ygneVxSH16WzHbuAWyHqrQ6zVW3CZMOQFMwA+lkDfP8hp4pj1F6OKIVVyDuoJ2h1Q==}
     engines: {node: '>=18'}
     peerDependencies:
       '@grpc/grpc-js': '>=1.10'
@@ -2085,7 +2085,7 @@ snapshots:
       iconv-lite: 0.7.3
       unpipe: 1.0.0
 
-  raw_lib@2.4.0(pg@8.23.1)(ws@8.23.1):
+  raw_lib@2.4.1(pg@8.23.1)(ws@8.23.1):
     optionalDependencies:
       pg: 8.23.1
       ws: 8.23.1

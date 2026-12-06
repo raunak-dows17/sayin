@@ -61,7 +61,8 @@ interfaces/      Express routes, Rawly handlers, WebSocket server
 - `Set-Cookie`
 - backpressure and client disconnects
 
-The adapter is covered by a real HTTP + SSE test.
+The adapter is covered by a real HTTP + SSE test. A Rawly WebSocket server attaches to the same
+Node HTTP server, and a client query is covered by an integration test.
 
 ## Message path
 

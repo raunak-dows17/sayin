@@ -3,8 +3,8 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M0 — foundation**. The app shell, Rawly HTTP/SSE bridge, and design system are in place.
-> Authentication, contacts, E2EE messaging, and the relay land in M1–M5.
+> Status: **M0 — foundation**. The app shell, Rawly HTTP/SSE/WebSocket bridge, and design system
+> are in place. Authentication, contacts, E2EE messaging, and the relay land in M1–M5.
 
 ## Why this project
 
@@ -69,7 +69,8 @@ flutter run --dart-define=SAYIN_API_URL=http://10.0.2.2:3000   # Android emulato
 flutter run --dart-define=SAYIN_API_URL=http://127.0.0.1:3000  # iOS simulator
 ```
 
-The home screen calls `System:ping` over Rawly HTTP and shows the relay status.
+The home screen calls `System:ping` over Rawly HTTP and shows the relay status. The server also
+mounts a Rawly WebSocket endpoint at `/rawly/ws`.
 
 ## Tests
 
