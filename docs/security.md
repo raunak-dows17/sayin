@@ -54,10 +54,12 @@ header fails authentication.
 ## Transport
 
 - TLS for every network connection.
-- Rawly HTTP for auth and request/response intents.
-- Rawly WebSocket for relay, receipts, typing, and presence.
+- Rawly HTTP for auth, request/response intents, and relay send/pending/ack.
+- Rawly WebSocket for presence today; receipts, typing, and push notifications can reuse it later.
 - SSE is supported by the protocol and used as a fallback/diagnostic path.
-- The server validates envelope size, ids, timestamp skew, contact relationship, and replay ids.
+- The server validates envelope size, ids, sender device/key fingerprint, contact relationship, and
+  that every key wrap targets an active device of the recipient. Clients dedupe stored messages by
+  envelope id.
 
 ## Local storage
 
@@ -69,11 +71,12 @@ header fails authentication.
 
 ## Relay and offline queue
 
-- Redis stores ciphertext envelopes with a 7-day TTL.
-- Entries are deleted on recipient ack.
-- Dedupe keys prevent replay.
+- Redis stores ciphertext envelopes in per-user sorted sets with a 7-day TTL.
+- Entries are deleted on recipient ack after the client verifies, decrypts, and stores them.
+- The receiver only accepts envelopes from accepted contacts whose sender device key fingerprint
+  matches the registered public device.
 - The server never writes message bodies to Postgres or logs.
-- Delivery receipts and typing events are ephemeral control messages.
+- Delivery receipts and typing events remain future ephemeral control messages.
 
 ## Metadata exposed to the server
 

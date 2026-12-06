@@ -30,7 +30,7 @@ export type ContactSnapshot = {
 const USERNAME = /^[A-Za-z0-9_.-]{2,64}$/;
 
 function pair(left: string, right: string): [string, string] {
-  return left.localeCompare(right) < 0 ? [left, right] : [right, left];
+  return left < right ? [left, right] : [right, left];
 }
 
 function snapshotEntry(user: PublicUser, profile?: ProfileRecord): ContactUser {
@@ -123,6 +123,23 @@ async function listConnections(database: Database, userId: string): Promise<Conn
   });
   if (!result.ok) throw new RawLibError(result.error.code, result.error.message);
   return result.data;
+}
+
+/** Rejects access unless the two users are accepted contacts (or the same user). */
+export async function assertAcceptedContact(
+  database: Database,
+  userId: string,
+  targetId: string,
+): Promise<void> {
+  if (userId === targetId) return;
+  const [userA, userB] = pair(userId, targetId);
+  const existing = await database.db
+    .entity<ConnectionRecord>('connections')
+    .get({ where: { userA, userB } });
+  if (!existing.ok) throw new RawLibError(existing.error.code, existing.error.message);
+  if (existing.data?.status !== 'accepted') {
+    throw new RawLibError('FORBIDDEN', 'You are not connected to this user');
+  }
 }
 
 export async function listContacts(database: Database, userId: string): Promise<ContactSnapshot> {

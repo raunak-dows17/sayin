@@ -116,22 +116,35 @@ expires automatically; there is no durable online history.
 ## Message path
 
 ```text
-Flutter ConversationStore
-  └─ SendMessage use case
-      ├─ EncryptEnvelope (content key + per-device wraps + signature)
-      ├─ Local message row (SQLCipher)
-      └─ Relay:send over Rawly
-             └─ Express Rawly handler
-                 ├─ validate contact + envelope size/id
-                 ├─ Redis ciphertext queue (TTL)
-                 └─ hub.publish user:<recipient>
-                        └─ RawSocketClient notification
-                             ├─ verify signature
-                             ├─ unwrap content key
-                             ├─ decrypt payload
-                             ├─ local SQLCipher row
-                             └─ Relay:ack + receipt
+ChatStore
+  ├─ Device:public(contact)               active recipient keys
+  ├─ EnvelopeService.seal
+  │    ├─ random AES-256-GCM content key
+  │    ├─ X25519 ephemeral + HKDF wrap per device
+  │    └─ Ed25519 signature over canonical JSON
+  ├─ SQLCipher messages/chats/outbox      plaintext only on-device
+  └─ Relay:send over Rawly
+         └─ Express Rawly handler
+              ├─ validate sender device + key fingerprint
+              ├─ validate accepted contact
+              ├─ validate every wrap targets an active recipient device
+              └─ Redis sorted-set queue, 7-day TTL
+
+Incoming path
+  Relay:pending (HTTP poll every 5s while a chat page is visible)
+       ├─ verify sender device + key fingerprint from Device:public
+       ├─ verify signature + chat participants
+       ├─ unwrap for this device
+       ├─ decrypt payload
+       ├─ SQLCipher row (deduped by envelope id)
+       └─ Relay:ack
 ```
+
+Send failures leave the envelope in the local outbox; `flushOutbox` retries
+when the conversation or chat list is opened. The queue stores ciphertext and
+routing metadata only. Polling is deliberately transport-neutral: the same
+pending/ack contract can later be driven by a WebSocket notification instead
+of a timer.
 
 ## Persistence boundaries
 

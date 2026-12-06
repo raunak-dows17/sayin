@@ -6,6 +6,8 @@ import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/auth/presentation/login_page.dart';
 import 'package:sayin/features/auth/presentation/register_page.dart';
+import 'package:sayin/features/chat/presentation/chat_page.dart';
+import 'package:sayin/features/chat/presentation/chats_page.dart';
 import 'package:sayin/features/contacts/presentation/add_contact_page.dart';
 import 'package:sayin/features/contacts/presentation/contacts_page.dart';
 import 'package:sayin/features/health/presentation/home_page.dart';
@@ -40,6 +42,8 @@ RawRouter buildAppRouter(RawScope scope) {
         path: '/contacts/add',
         builder: (context, match) => const AddContactPage(),
       ),
+      RawRoute(path: '/chats', builder: (context, match) => const ChatsPage()),
+      RawRoute(path: '/chat', builder: (context, match) => const ChatPage()),
     ],
     notFoundBuilder: (context) => Scaffold(
       appBar: AppBar(title: const Text('Not found')),

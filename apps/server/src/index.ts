@@ -6,7 +6,7 @@ import { loadConfig } from './config/env.js';
 import { createSayinAuth } from './infrastructure/auth.js';
 import { createDatabase } from './infrastructure/db.js';
 import { RedisPresenceService } from './infrastructure/presence.js';
-import { createRedis } from './infrastructure/redis.js';
+import { createRedis, RedisRelayQueue } from './infrastructure/redis.js';
 import { createApp } from './interfaces/http/app.js';
 import { createSayinRawly } from './interfaces/rawly/bootstrap.js';
 
@@ -22,6 +22,7 @@ const rawly = createSayinRawly({
   database,
   auth,
   presence: new RedisPresenceService(redis),
+  relay: new RedisRelayQueue(redis),
 });
 const app = createApp({ rawly, auth, database, redis, config, logger });
 const server = createServer(app);

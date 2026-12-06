@@ -1,0 +1,47 @@
+{
+  "description": "Sayin v1 envelope known-answer vector",
+  "sender": {
+    "userId": "vector-sender",
+    "deviceId": "vector-sender-device",
+    "signingPublicKey": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg=",
+    "agreementPublicKey": "NYBy1jZYgNGu6jKa35EhODhR7SGijjt16WXQ0s0WYlQ=",
+    "keyFingerprint": "NhnnUKLdUrqXiAeyoA31bZrjNUOCiZyn+vpILKhqNSg="
+  },
+  "recipient": {
+    "userId": "vector-recipient",
+    "deviceId": "vector-recipient-device",
+    "signingPublicKey": "JUO5L/EJVRFHatyDadtt3JM2ZaEZeN2hQE7hBmypVZ0=",
+    "agreementPublicKey": "Z13VdO13iTELPS52gfN5C0ZsdzsVIf7PNld5WDcepS8=",
+    "agreementPrivateKey": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=",
+    "keyFingerprint": "zgTXV1iLYH233R4xxCixgMxVRqtoUC/OfGJa1TwZBB4="
+  },
+  "plaintext": "Sayin known-answer vector v1",
+  "envelope": {
+    "v": 1,
+    "id": "vector-message-1",
+    "chatId": "IdPM8Eb_mxaBVXfSVzAZmlxOrchE3BA0CIkwOoVK27A",
+    "sender": {
+      "userId": "vector-sender",
+      "deviceId": "vector-sender-device",
+      "keyFingerprint": "NhnnUKLdUrqXiAeyoA31bZrjNUOCiZyn+vpILKhqNSg="
+    },
+    "sentAt": "2026-01-01T12:00:00.000Z",
+    "payload": {
+      "nonce": "u71tbZwTFzhYgoPR",
+      "ciphertext": "Y9ItzWqh/k7mvHpJ5t2+f+I7pThgi1pRUVNdeoN2R3dQUL9/FBpt4LSrsrHcjxE2sOvuuc0=",
+      "mac": "M4mZ+9QxLOTwIGJn1R7hjQ=="
+    },
+    "wraps": [
+      {
+        "userId": "vector-recipient",
+        "deviceId": "vector-recipient-device",
+        "ephemeralPublicKey": "8Em6/QMV30zGVc1hUX+bNnE3HxQLpJQB5V3C77RLsUQ=",
+        "salt": "7BR7LakrOElPevUfDAkiog==",
+        "nonce": "QEbeU3RXkuu3X2Xs",
+        "ciphertext": "SUREKt7l5o6QHo3KLrc8QQojDFLqkwkiwHPmVkdJfFM=",
+        "mac": "KYM9clQ+Py6H5Ecf1WX8tA=="
+      }
+    ],
+    "signature": "sVgs0aD3x+RnjbYHDLnYA9wyls8/xd+4k8JA7ca5q+hkZI086CD4KyXlmsxKL6taS04NxYVOyr4D3F/unGdeAA=="
+  }
+}

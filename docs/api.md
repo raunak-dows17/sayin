@@ -37,6 +37,7 @@ install and stored in secure storage.
 | `System:ticks` | stream | SSE/WebSocket smoke target |
 | `User:me` | read | account, profile, devices, key-backup flag |
 | `Device:list` | read | active device |
+| `Device:public` | read | active public keys of an accepted contact |
 | `Device:register` | action | upsert public device keys and key backup |
 | `KeyBackup:get` | read | fetch the opaque encrypted key backup |
 | `KeyBackup:put` | action | replace the encrypted key backup |
@@ -49,6 +50,26 @@ install and stored in secure storage.
 | `Block:add` / `Block:remove` | action | block or unblock a user |
 | `Presence:set` | action | heartbeat with `ttlSeconds` |
 | `Presence:watch` | stream | online accepted contacts |
+| `Relay:send` | action | queue one opaque envelope for an accepted contact |
+| `Relay:pending` | read | fetch queued envelopes for this user |
+| `Relay:ack` | action | remove delivered envelope ids from the queue |
+
+### Message intents
+
+```json
+{ "target": "Device:public", "kind": "read", "input": { "userId": "<contact>" } }
+{ "target": "Relay:send", "kind": "action",
+  "input": { "toUserId": "<contact>", "envelope": { "v": 1 } } }
+{ "target": "Relay:pending", "kind": "read", "input": { "limit": 50 } }
+{ "target": "Relay:ack", "kind": "action",
+  "input": { "envelopeIds": ["<uuid>"] } }
+```
+
+`Relay:send` requires an accepted contact, a sender device/key fingerprint
+that matches the authenticated device, and at least one wrap for an active
+recipient device. `Relay:pending` is a read: the client stores and decrypts
+each envelope, then calls `Relay:ack`. The frozen wire vector is
+[`test-vectors/envelope-v1.json`](../packages/contracts/test-vectors/envelope-v1.json).
 
 ## Streaming
 
@@ -70,6 +91,8 @@ messages are returned as-is.
 
 - Postgres: users, sessions, profiles, devices, public keys, encrypted key
   backups.
-- Redis: not used by identity endpoints yet; reserved for presence and the
-  ciphertext relay.
-- No chats or messages are stored server-side.
+- Redis: presence TTL keys and the ciphertext relay queue.
+- The relay validates the sender device/key fingerprint, contact status, and
+  that every wrap targets an active device of the recipient.
+- No chats or messages are stored server-side. Envelopes expire from Redis
+  after seven days.

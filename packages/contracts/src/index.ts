@@ -24,6 +24,7 @@ export const RAWLY_TARGETS = {
   blockAdd: 'Block:add',
   blockRemove: 'Block:remove',
   deviceList: 'Device:list',
+  devicePublic: 'Device:public',
   deviceRegister: 'Device:register',
   deviceRevoke: 'Device:revoke',
   keyBackupGet: 'KeyBackup:get',
@@ -48,6 +49,7 @@ export type DevicePublicKeys = {
   name?: string;
   signingPublicKey: string;
   agreementPublicKey: string;
+  keyFingerprint: string;
   createdAt: string;
 };
 
@@ -70,8 +72,10 @@ export type WrappedContentKey = {
   userId: string;
   deviceId: string;
   ephemeralPublicKey: string;
+  salt: string;
   nonce: string;
   ciphertext: string;
+  mac: string;
 };
 
 /** End-to-end encrypted message envelope. */
@@ -88,6 +92,7 @@ export type MessageEnvelopeV1 = {
   payload: {
     nonce: string;
     ciphertext: string;
+    mac: string;
   };
   wraps: WrappedContentKey[];
   signature: string;

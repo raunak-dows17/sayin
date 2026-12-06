@@ -5,6 +5,7 @@ import { createRawly } from 'raw_lib/rawly';
 
 import {
   acceptContact,
+  assertAcceptedContact,
   listContacts,
   removeContact,
   requestContact,
@@ -16,10 +17,13 @@ import {
   getKeyBackup,
   getProfile,
   listDevices,
+  listPublicDevices,
   parseDeviceInput,
   putKeyBackup,
   registerDevice,
 } from '../../application/identity.js';
+import type { RelayQueue } from '../../application/relay.js';
+import { ackRelay, MemoryRelayQueue, pendingRelay, sendRelay } from '../../application/relay.js';
 import type { Database } from '../../infrastructure/db.js';
 import type { PresenceService } from '../../infrastructure/presence.js';
 import { MemoryPresenceService } from '../../infrastructure/presence.js';
@@ -31,6 +35,7 @@ export type SayinRawlyOptions = {
   auth: Auth;
   presence?: PresenceService;
   presencePollMs?: number;
+  relay?: RelayQueue;
 };
 
 function requireUser(context: { user?: { id: string }; session?: { id: string } }) {
@@ -40,14 +45,28 @@ function requireUser(context: { user?: { id: string }; session?: { id: string } 
   return context.user;
 }
 
+function requestDeviceId(context: {
+  request?: { headers?: Headers | Record<string, string | string[] | undefined> };
+}): string | undefined {
+  const headers = context.request?.headers;
+  if (!headers) return undefined;
+  if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+    return headers.get('x-device-id') ?? undefined;
+  }
+  const value = (headers as Record<string, string | string[] | undefined>)['x-device-id'];
+  return Array.isArray(value) ? value[0] : value;
+}
+
 /** Builds the application Rawly engine and handlers. */
 export function createSayinRawly({
   database,
   auth,
   presence,
   presencePollMs = 3000,
+  relay,
 }: SayinRawlyOptions) {
   const online = presence ?? new MemoryPresenceService();
+  const queue = relay ?? new MemoryRelayQueue();
   return createRawly({
     db: database.db,
     auth,
@@ -101,6 +120,27 @@ export function createSayinRawly({
       [RAWLY_TARGETS.deviceList]: async (context) => {
         const user = requireUser(context);
         return listDevices(database, user.id);
+      },
+      [RAWLY_TARGETS.devicePublic]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string' || targetId.length === 0) {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await assertAcceptedContact(database, user.id, targetId);
+        return listPublicDevices(database, targetId);
+      },
+      [RAWLY_TARGETS.relaySend]: async (context, input) => {
+        const user = requireUser(context);
+        return sendRelay(database, queue, user.id, requestDeviceId(context), input);
+      },
+      [RAWLY_TARGETS.relayPending]: async (context, input) => {
+        const user = requireUser(context);
+        return pendingRelay(queue, user.id, input as { limit?: unknown } | null);
+      },
+      [RAWLY_TARGETS.relayAck]: async (context, input) => {
+        const user = requireUser(context);
+        return ackRelay(queue, user.id, input as { envelopeIds?: unknown } | null);
       },
       [RAWLY_TARGETS.keyBackupGet]: async (context) => {
         const user = requireUser(context);
@@ -248,5 +288,6 @@ export function createM0Rawly() {
       },
     } as unknown as Auth,
     presence: new MemoryPresenceService(),
+    relay: new MemoryRelayQueue(),
   });
 }

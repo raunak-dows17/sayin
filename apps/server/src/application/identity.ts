@@ -1,4 +1,6 @@
+import type { DevicePublicKeys } from '@sayin/contracts';
 import { RawLibError } from 'raw_lib';
+
 import type { DeviceRecord, KeyBackupRecord, ProfileRecord } from '../domain/identity.js';
 import type { Database } from '../infrastructure/db.js';
 
@@ -165,6 +167,25 @@ export async function listDevices(database: Database, userId: string): Promise<D
   const result = await database.db.entity<DeviceRecord>('devices').list({ where: { userId } });
   if (!result.ok) throw new RawLibError(result.error.code, result.error.message);
   return result.data;
+}
+
+/** Returns active public device material without backups or secrets. */
+export async function listPublicDevices(
+  database: Database,
+  userId: string,
+): Promise<DevicePublicKeys[]> {
+  const devices = await listDevices(database, userId);
+  return devices
+    .filter((device) => !device.revokedAt)
+    .map((device) => ({
+      deviceId: device.deviceId,
+      platform: device.platform,
+      ...(device.name ? { name: device.name } : {}),
+      signingPublicKey: device.signingPublicKey,
+      agreementPublicKey: device.agreementPublicKey,
+      keyFingerprint: device.keyFingerprint,
+      createdAt: device.createdAt,
+    }));
 }
 
 export async function upsertProfile(

@@ -62,6 +62,8 @@ class AuthStore extends RawStore {
 
   bool get isAuthenticated => status.value == AuthStatus.authenticated;
 
+  String? get userId => account.value?.id;
+
   Future<void> initialize() async {
     try {
       final restored = await _repository.restore();

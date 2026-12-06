@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
+import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
 
@@ -26,6 +27,19 @@ class _ContactsPageState extends State<ContactsPage> {
     _loaded = true;
     final store = RawScopeProvider.of(context).read<ContactsStore>();
     unawaited(store.refreshContacts());
+  }
+
+  Future<void> _openChat(Contact contact) async {
+    final chats = RawScopeProvider.of(context).read<ChatStore>();
+    try {
+      await chats.open(contact);
+      if (mounted) await RawNav.of(context).push('/chat');
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -111,6 +125,7 @@ class _ContactsPageState extends State<ContactsPage> {
                   _ContactTile(
                     contact: contact,
                     online: store.isOnline(contact.id),
+                    onTap: () => unawaited(_openChat(contact)),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {
                         if (value == 'remove') {
@@ -224,12 +239,14 @@ class _ContactTile extends StatelessWidget {
   const _ContactTile({
     required this.contact,
     this.trailing,
+    this.onTap,
     this.online = false,
     this.subtitle,
   });
 
   final Contact contact;
   final Widget? trailing;
+  final VoidCallback? onTap;
   final bool online;
   final String? subtitle;
 
@@ -272,6 +289,7 @@ class _ContactTile extends StatelessWidget {
         title: Text(contact.label),
         subtitle: Text(subtitle ?? '@${contact.username}'),
         trailing: trailing,
+        onTap: onTap,
       ),
     );
   }

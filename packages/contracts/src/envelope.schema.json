@@ -23,10 +23,11 @@
     "payload": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nonce", "ciphertext"],
+      "required": ["nonce", "ciphertext", "mac"],
       "properties": {
         "nonce": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "ciphertext": { "type": "string", "minLength": 1, "maxLength": 65536 }
+        "ciphertext": { "type": "string", "minLength": 1, "maxLength": 65536 },
+        "mac": { "type": "string", "minLength": 1, "maxLength": 128 }
       }
     },
     "wraps": {

@@ -7,6 +7,14 @@ import 'package:sayin/core/storage/local_database.dart';
 import 'package:sayin/features/auth/data/raw_auth_repository.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/chat/crypto/envelope_service.dart';
+import 'package:sayin/features/chat/data/raw_device_directory.dart';
+import 'package:sayin/features/chat/data/raw_message_repository.dart';
+import 'package:sayin/features/chat/data/raw_relay_repository.dart';
+import 'package:sayin/features/chat/domain/device_directory.dart';
+import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/domain/relay_repository.dart';
+import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/data/raw_contact_repository.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -28,6 +36,10 @@ RawScope createAppScope({
   final authRepository = RawAuthRepository(deviceId: deviceId);
   final live = LiveGateway(accessToken: () async => authRepository.accessToken);
   final contactRepository = RawContactRepository(client: authRepository.client);
+  final messageRepository = RawMessageRepository(database: database);
+  final deviceDirectory = RawDeviceDirectory(client: authRepository.client);
+  final relayRepository = RawRelayRepository(client: authRepository.client);
+  final envelopes = EnvelopeService();
 
   return RawScope.root()
     ..put<IdentityKeyStore>(secureKeys, dispose: false)
@@ -36,6 +48,10 @@ RawScope createAppScope({
     ..put<AuthRepository>(authRepository, dispose: false)
     ..put<LiveGateway>(live, dispose: false)
     ..put<ContactRepository>(contactRepository, dispose: false)
+    ..put<MessageRepository>(messageRepository, dispose: false)
+    ..put<DeviceDirectory>(deviceDirectory, dispose: false)
+    ..put<RelayRepository>(relayRepository, dispose: false)
+    ..put<EnvelopeService>(envelopes, dispose: false)
     ..putLazy<AuthStore>(
       (scope) => AuthStore(
         repository: scope.read<AuthRepository>(),
@@ -51,6 +67,16 @@ RawScope createAppScope({
       (scope) => ContactsStore(
         repository: scope.read<ContactRepository>(),
         live: scope.read<LiveGateway>(),
+      ),
+    )
+    ..putLazy<ChatStore>(
+      (scope) => ChatStore(
+        repository: scope.read<MessageRepository>(),
+        directory: scope.read<DeviceDirectory>(),
+        relay: scope.read<RelayRepository>(),
+        identityService: scope.read<IdentityService>(),
+        envelopes: scope.read<EnvelopeService>(),
+        auth: scope.read<AuthStore>(),
       ),
     )
     ..putLazy<SystemRepository>((_) => RawlySystemRepository(), dispose: false)

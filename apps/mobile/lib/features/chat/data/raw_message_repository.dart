@@ -1,0 +1,160 @@
+import 'package:raw_lib/raw_lib.dart';
+import 'package:raw_lib/storage.dart';
+
+import 'package:sayin/core/storage/local_database.dart';
+import 'package:sayin/features/chat/domain/message_repository.dart';
+
+/// SQLCipher-backed message history and outbox.
+class RawMessageRepository implements MessageRepository {
+  RawMessageRepository({required this.database});
+
+  static const RawCodec<LocalMessage> _messageCodec = RawCodec<LocalMessage>(
+    encode: _encodeMessage,
+    decode: LocalMessage.fromJson,
+  );
+  static const RawCodec<ChatSummary> _chatCodec = RawCodec<ChatSummary>(
+    encode: _encodeChat,
+    decode: ChatSummary.fromJson,
+  );
+  static const RawCodec<PendingEnvelope> _outboxCodec =
+      RawCodec<PendingEnvelope>(
+        encode: _encodeOutbox,
+        decode: PendingEnvelope.fromJson,
+      );
+
+  final LocalDatabase database;
+
+  Future<RawCollection<LocalMessage>> get _messages async =>
+      (await database.open()).collection<LocalMessage>(
+        'messages',
+        codec: _messageCodec,
+        indexes: <RawIndex>[
+          RawIndex(<String>['chatId']),
+          RawIndex(<String>['sentAt']),
+        ],
+      );
+
+  Future<RawCollection<ChatSummary>> get _chats async =>
+      (await database.open()).collection<ChatSummary>(
+        'chats',
+        codec: _chatCodec,
+        indexes: <RawIndex>[
+          RawIndex(<String>['lastAt']),
+        ],
+      );
+
+  Future<RawCollection<PendingEnvelope>> get _outbox async =>
+      (await database.open()).collection<PendingEnvelope>(
+        'outbox',
+        codec: _outboxCodec,
+        indexes: <RawIndex>[
+          RawIndex(<String>['createdAt']),
+        ],
+      );
+
+  @override
+  Future<void> saveMessage(LocalMessage message) async {
+    final messages = await _messages;
+    final chats = await _chats;
+    final existing = await messages.get(message.id);
+    await messages.put(message.id, message);
+
+    final chat = await chats.get(message.chatId);
+    final previous = chat?.value;
+    final isNewIncoming =
+        existing == null && message.direction == MessageDirection.incoming;
+    final ChatSummary next;
+    if (previous == null) {
+      next = ChatSummary(
+        chatId: message.chatId,
+        peerUserId: message.peerUserId,
+        lastBody: message.body,
+        lastAt: message.sentAt,
+        unreadCount: isNewIncoming ? 1 : 0,
+      );
+    } else {
+      final isLatest = !message.sentAt.isBefore(previous.lastAt);
+      next = ChatSummary(
+        chatId: message.chatId,
+        peerUserId: message.peerUserId,
+        lastBody: isLatest ? message.body : previous.lastBody,
+        lastAt: isLatest ? message.sentAt : previous.lastAt,
+        unreadCount: previous.unreadCount + (isNewIncoming ? 1 : 0),
+      );
+    }
+    await chats.put(next.chatId, next);
+  }
+
+  @override
+  Future<List<LocalMessage>> messagesFor(String chatId) async {
+    final messages = await _messages;
+    final documents = await messages.query(
+      RawQuery(
+        where: RawWhere.eq('chatId', chatId),
+        orderBy: <RawOrder>[RawOrder.asc('sentAt')],
+        limit: 1000,
+      ),
+    );
+    return documents.map((document) => document.value).toList();
+  }
+
+  @override
+  Future<List<ChatSummary>> chats() async {
+    final chats = await _chats;
+    final documents = await chats.query(
+      RawQuery(orderBy: <RawOrder>[RawOrder.desc('lastAt')], limit: 100),
+    );
+    return documents.map((document) => document.value).toList();
+  }
+
+  @override
+  Future<void> markChatRead(String chatId) async {
+    final chats = await _chats;
+    final chat = await chats.get(chatId);
+    if (chat == null || chat.value.unreadCount == 0) return;
+    await chats.put(
+      chatId,
+      ChatSummary(
+        chatId: chat.value.chatId,
+        peerUserId: chat.value.peerUserId,
+        lastBody: chat.value.lastBody,
+        lastAt: chat.value.lastAt,
+      ),
+    );
+  }
+
+  @override
+  Future<void> saveOutbox(PendingEnvelope envelope) async {
+    final outbox = await _outbox;
+    await outbox.put(envelope.id, envelope);
+  }
+
+  @override
+  Future<List<PendingEnvelope>> outbox() async {
+    final outbox = await _outbox;
+    final documents = await outbox.query(
+      RawQuery(orderBy: <RawOrder>[RawOrder.asc('createdAt')], limit: 500),
+    );
+    return documents.map((document) => document.value).toList();
+  }
+
+  @override
+  Future<void> removeOutbox(String id) async {
+    final outbox = await _outbox;
+    await outbox.delete(id);
+  }
+
+  @override
+  Future<void> markState(String id, MessageState state) async {
+    final messages = await _messages;
+    final message = await messages.get(id);
+    if (message == null) return;
+    await messages.put(id, message.value.copyWith(state: state));
+  }
+}
+
+Object? _encodeMessage(LocalMessage value) => value.toJson();
+
+Object? _encodeChat(ChatSummary value) => value.toJson();
+
+Object? _encodeOutbox(PendingEnvelope value) => value.toJson();

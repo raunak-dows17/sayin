@@ -1,0 +1,275 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raw_lib/raw_lib.dart';
+
+import 'package:sayin/core/security/identity_service.dart';
+import 'package:sayin/core/security/secure_store.dart';
+import 'package:sayin/core/storage/local_database.dart';
+import 'package:sayin/features/auth/domain/auth_repository.dart';
+import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/chat/crypto/envelope_service.dart';
+import 'package:sayin/features/chat/data/raw_message_repository.dart';
+import 'package:sayin/features/chat/domain/device_directory.dart';
+import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/domain/relay_repository.dart';
+import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/contacts/domain/contact_repository.dart';
+
+class MemoryKeyStore implements IdentityKeyStore {
+  final Map<String, String> values = <String, String>{};
+
+  @override
+  Future<void> clear() async => values.clear();
+
+  @override
+  Future<String> ensureDeviceId() async =>
+      values.putIfAbsent('device', () => 'test-device');
+
+  @override
+  Future<String?> readDatabaseKey() async => values['db'];
+
+  @override
+  Future<String?> readIdentity() async => values['identity'];
+
+  @override
+  Future<void> writeDatabaseKey(String value) async => values['db'] = value;
+
+  @override
+  Future<void> writeIdentity(String value) async => values['identity'] = value;
+}
+
+class MemoryLocalDatabase implements LocalDatabase {
+  MemoryDocumentStore? _store;
+
+  @override
+  Future<RawDocumentStore> open() async {
+    return _store ??= await MemoryDocumentStore.open(name: 'chat-test');
+  }
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  Future<void> wipe() async {}
+}
+
+class FakeAuthRepository implements AuthRepository {
+  @override
+  String? get accessToken => 'token';
+
+  @override
+  Future<DeviceKeyBackup?> fetchKeyBackup() async => null;
+
+  @override
+  Future<Account> login({
+    required String identifier,
+    required String password,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<Account> register({
+    required String email,
+    required String username,
+    required String password,
+    required DeviceIdentity identity,
+    required DeviceKeyBackup backup,
+    String? displayName,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<void> registerDevice(DeviceIdentity identity) async {}
+
+  @override
+  Future<Account?> restore() async => null;
+}
+
+class FakeDirectory implements DeviceDirectory {
+  FakeDirectory(this.device);
+
+  final PublicDevice device;
+
+  @override
+  Future<List<PublicDevice>> devicesFor(String userId) async => <PublicDevice>[
+    device,
+  ];
+}
+
+class FakeRelay implements RelayRepository {
+  final List<Map<String, dynamic>> sent = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> queued = <Map<String, dynamic>>[];
+  final List<String> acknowledged = <String>[];
+  bool online = true;
+
+  @override
+  Future<void> ack(List<String> envelopeIds) async {
+    acknowledged.addAll(envelopeIds);
+    queued.removeWhere(
+      (envelope) => envelopeIds.contains(envelope['id']?.toString()),
+    );
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> pending({int limit = 50}) async =>
+      List<Map<String, dynamic>>.of(queued);
+
+  @override
+  Future<void> send({
+    required String toUserId,
+    required Map<String, dynamic> envelope,
+  }) async {
+    if (!online) {
+      throw const RawLibException(code: 'OFFLINE', message: 'No connection');
+    }
+    sent.add(envelope);
+  }
+}
+
+Future<ChatStore> buildStore({
+  required MessageRepository repository,
+  required IdentityService identityService,
+  required AuthStore auth,
+  required PublicDevice device,
+  required FakeRelay relay,
+}) async {
+  return ChatStore(
+    repository: repository,
+    directory: FakeDirectory(device),
+    relay: relay,
+    identityService: identityService,
+    envelopes: EnvelopeService(),
+    auth: auth,
+  );
+}
+
+void main() {
+  late MemoryLocalDatabase database;
+  late MemoryKeyStore keyStore;
+  late IdentityService identityService;
+  late DeviceIdentity sender;
+  late DeviceIdentity recipient;
+  late RawMessageRepository repository;
+  late AuthStore auth;
+
+  setUp(() async {
+    database = MemoryLocalDatabase();
+    keyStore = MemoryKeyStore();
+    identityService = IdentityService(keyStore: keyStore);
+    sender = await identityService.create(platform: 'ios', deviceId: 'sender');
+    recipient = await identityService.create(
+      platform: 'android',
+      deviceId: 'recipient',
+    );
+    await identityService.save(sender);
+    repository = RawMessageRepository(database: database);
+    auth = AuthStore(
+      repository: FakeAuthRepository(),
+      identityService: identityService,
+      keyStore: keyStore,
+      database: database,
+      deviceId: sender.deviceId,
+      platform: 'ios',
+    );
+    auth.account.value = const Account(
+      id: 'alice',
+      email: 'alice@example.com',
+      username: 'alice',
+    );
+  });
+
+  PublicDevice recipientDevice() => PublicDevice(
+    deviceId: recipient.deviceId,
+    signingPublicKey: recipient.signingPublicKey,
+    agreementPublicKey: recipient.agreementPublicKey,
+    keyFingerprint: recipient.keyFingerprint,
+  );
+
+  test('encrypts, stores, and relays an outgoing message', () async {
+    final relay = FakeRelay();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    await store.send('hello from the test');
+
+    expect(store.messages.value.single.body, 'hello from the test');
+    expect(store.messages.value.single.state, MessageState.sent);
+    expect(await repository.outbox(), isEmpty);
+    expect(store.chats.value.single.lastBody, 'hello from the test');
+
+    final envelope = MessageEnvelope.fromJson(relay.sent.single);
+    final opened = await EnvelopeService().open(
+      envelope: envelope,
+      recipientUserId: 'bob',
+      recipient: recipient,
+      senderSigningPublicKey: sender.signingPublicKey,
+    );
+    expect(opened.body, 'hello from the test');
+  });
+
+  test('opens, stores, and acknowledges an incoming envelope', () async {
+    final relay = FakeRelay();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+
+    final incoming = await EnvelopeService().seal(
+      sender: recipient,
+      senderUserId: 'bob',
+      recipients: <RecipientDevice>[
+        RecipientDevice(
+          userId: 'alice',
+          deviceId: sender.deviceId,
+          agreementPublicKey: sender.agreementPublicKey,
+        ),
+      ],
+      plaintext: 'hello alice',
+      id: 'incoming-1',
+      sentAt: DateTime.utc(2026, 1, 2),
+    );
+    relay.queued.add(incoming.toJson());
+
+    await store.syncIncoming();
+
+    expect(store.messages.value.single.body, 'hello alice');
+    expect(store.messages.value.single.direction, MessageDirection.incoming);
+    expect(store.messages.value.single.state, MessageState.delivered);
+    expect(relay.acknowledged, <String>['incoming-1']);
+    expect(relay.queued, isEmpty);
+  });
+
+  test('keeps an offline message pending and flushes the outbox', () async {
+    final relay = FakeRelay()..online = false;
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    await expectLater(store.send('offline'), throwsA(isA<RawLibException>()));
+
+    expect(store.messages.value.single.state, MessageState.pending);
+    expect(
+      (await repository.outbox()).single.id,
+      store.messages.value.single.id,
+    );
+
+    relay.online = true;
+    await store.flushOutbox();
+    expect(store.messages.value.single.state, MessageState.sent);
+    expect(await repository.outbox(), isEmpty);
+    expect(relay.sent, hasLength(1));
+  });
+}

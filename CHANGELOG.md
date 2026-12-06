@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 — M3 encrypted message layer
+
+### Added
+
+- Sayin v1 envelope: per-message AES-256-GCM content key, X25519 + HKDF-SHA256 wraps for every
+  recipient device, and an Ed25519 signature over a canonical JSON body.
+- Multi-device wrap support with chat-id and recipient-binding checks on open.
+- Shared cross-language known-answer vector: Dart seals and opens it; Node verifies the signature
+  and decrypts both wrap and payload with `node:crypto`.
+- SQLCipher `messages`, `chats`, and `outbox` collections with ordered history, unread counts,
+  delivery state, and offline retry.
+- Flutter chat list and conversation UI with pending/sent states and outbox flushing.
+- `Device:public` lookup for accepted contacts, exposing only active public keys.
+- Relay send/pending/ack over Rawly; production uses a Redis sorted-set ciphertext queue with a
+  7-day TTL. The server never stores messages in Postgres.
+- Queued receive and ack: accepted envelopes are verified, unwrapped, decrypted, stored locally, and
+  acknowledged. Chat and conversation pages poll every five seconds while visible.
+- Server tests for relay authorization, spoofed senders, non-contacts, and envelope target devices.
+
+### Changed
+
+- Chat ids are derived from a SHA-256 hash of the sorted participant ids.
+- Contact pair ordering now matches the client's code-unit ordering.
+
 ## 0.2.0 — M2 contacts and presence
 
 ### Added

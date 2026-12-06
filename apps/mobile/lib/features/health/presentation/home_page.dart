@@ -119,6 +119,11 @@ class _Header extends StatelessWidget {
         ),
         const Spacer(),
         IconButton(
+          tooltip: 'Chats',
+          onPressed: () => unawaited(RawNav.of(context).push('/chats')),
+          icon: const Icon(Icons.forum_outlined),
+        ),
+        IconButton(
           tooltip: 'Contacts',
           onPressed: () => unawaited(RawNav.of(context).push('/contacts')),
           icon: const Icon(Icons.people_outline_rounded),
