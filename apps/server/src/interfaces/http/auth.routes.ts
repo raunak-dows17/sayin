@@ -178,7 +178,13 @@ export function createAuthRouter({ auth, database }: AuthRouterOptions): Router 
     try {
       const body = req.body as Record<string, unknown>;
       const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken : undefined;
-      const result = await auth.logout(refreshToken ? { refreshToken } : {});
+      if (!refreshToken) {
+        res.status(400).json({
+          error: { code: 'VALIDATION_FAILED', message: 'refreshToken is required' },
+        });
+        return;
+      }
+      const result = await auth.logout({ refreshToken });
       if (!result.ok) {
         sendError(res, result.error);
         return;
