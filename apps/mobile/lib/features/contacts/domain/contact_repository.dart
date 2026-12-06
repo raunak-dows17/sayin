@@ -1,0 +1,50 @@
+/// A user visible in the contact list.
+class Contact {
+  const Contact({required this.id, required this.username, this.displayName});
+
+  final String id;
+  final String username;
+  final String? displayName;
+
+  String get label => displayName?.isNotEmpty == true ? displayName! : username;
+}
+
+/// Accepted, pending, and blocked contact groups.
+class ContactSnapshot {
+  const ContactSnapshot({
+    this.accepted = const <Contact>[],
+    this.incoming = const <Contact>[],
+    this.outgoing = const <Contact>[],
+    this.blocked = const <Contact>[],
+  });
+
+  final List<Contact> accepted;
+  final List<Contact> incoming;
+  final List<Contact> outgoing;
+  final List<Contact> blocked;
+
+  bool get isEmpty =>
+      accepted.isEmpty &&
+      incoming.isEmpty &&
+      outgoing.isEmpty &&
+      blocked.isEmpty;
+}
+
+/// Domain port for contacts.
+abstract interface class ContactRepository {
+  Future<ContactSnapshot> list();
+
+  Future<List<Contact>> search(String query);
+
+  Future<void> request({String? userId, String? username, String? email});
+
+  Future<void> accept(String userId);
+
+  Future<void> decline(String userId);
+
+  Future<void> remove(String userId);
+
+  Future<void> block(String userId);
+
+  Future<void> unblock(String userId);
+}

@@ -24,6 +24,11 @@ class RawAuthRepository implements AuthRepository {
   final RawLibClient _client;
   late final SessionManager<AuthUser> _session;
 
+  RawLibClient get client => _client;
+
+  @override
+  String? get accessToken => _session.state.accessToken;
+
   @override
   Future<Account?> restore() async {
     await _session.restore();

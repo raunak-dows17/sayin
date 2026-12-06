@@ -6,6 +6,8 @@ import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/auth/presentation/login_page.dart';
 import 'package:sayin/features/auth/presentation/register_page.dart';
+import 'package:sayin/features/contacts/presentation/add_contact_page.dart';
+import 'package:sayin/features/contacts/presentation/contacts_page.dart';
 import 'package:sayin/features/health/presentation/home_page.dart';
 
 RawRouter buildAppRouter(RawScope scope) {
@@ -29,6 +31,14 @@ RawRouter buildAppRouter(RawScope scope) {
       RawRoute(
         path: '/register',
         builder: (context, match) => const RegisterPage(),
+      ),
+      RawRoute(
+        path: '/contacts',
+        builder: (context, match) => const ContactsPage(),
+      ),
+      RawRoute(
+        path: '/contacts/add',
+        builder: (context, match) => const AddContactPage(),
       ),
     ],
     notFoundBuilder: (context) => Scaffold(

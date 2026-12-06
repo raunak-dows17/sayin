@@ -4,6 +4,14 @@ import type { Auth } from 'raw_lib/auth';
 import { createRawly } from 'raw_lib/rawly';
 
 import {
+  acceptContact,
+  listContacts,
+  removeContact,
+  requestContact,
+  searchUsers,
+  setBlocked,
+} from '../../application/contacts.js';
+import {
   assertDeviceId,
   getKeyBackup,
   getProfile,
@@ -13,12 +21,16 @@ import {
   registerDevice,
 } from '../../application/identity.js';
 import type { Database } from '../../infrastructure/db.js';
+import type { PresenceService } from '../../infrastructure/presence.js';
+import { MemoryPresenceService } from '../../infrastructure/presence.js';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export type SayinRawlyOptions = {
   database: Database;
   auth: Auth;
+  presence?: PresenceService;
+  presencePollMs?: number;
 };
 
 function requireUser(context: { user?: { id: string }; session?: { id: string } }) {
@@ -29,7 +41,13 @@ function requireUser(context: { user?: { id: string }; session?: { id: string } 
 }
 
 /** Builds the application Rawly engine and handlers. */
-export function createSayinRawly({ database, auth }: SayinRawlyOptions) {
+export function createSayinRawly({
+  database,
+  auth,
+  presence,
+  presencePollMs = 3000,
+}: SayinRawlyOptions) {
+  const online = presence ?? new MemoryPresenceService();
   return createRawly({
     db: database.db,
     auth,
@@ -88,6 +106,107 @@ export function createSayinRawly({ database, auth }: SayinRawlyOptions) {
         const user = requireUser(context);
         return getKeyBackup(database, user.id);
       },
+      [RAWLY_TARGETS.userSearch]: async (context, input) => {
+        const user = requireUser(context);
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          throw new RawLibError('VALIDATION_FAILED', '`input` must be an object');
+        }
+        const query = (input as Record<string, unknown>).query;
+        if (typeof query !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`query` is required');
+        }
+        return searchUsers(database, user.id, query);
+      },
+      [RAWLY_TARGETS.contactList]: async (context) => {
+        const user = requireUser(context);
+        return listContacts(database, user.id);
+      },
+      [RAWLY_TARGETS.contactRequest]: async (context, input) => {
+        const user = requireUser(context);
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+          throw new RawLibError('VALIDATION_FAILED', '`input` must be an object');
+        }
+        return requestContact(
+          database,
+          user.id,
+          input as {
+            userId?: string;
+            username?: string;
+            email?: string;
+          },
+        );
+      },
+      [RAWLY_TARGETS.contactAccept]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await acceptContact(database, user.id, targetId);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.contactDecline]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await removeContact(database, user.id, targetId);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.contactRemove]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await removeContact(database, user.id, targetId);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.blockAdd]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await setBlocked(database, user.id, targetId, true);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.blockRemove]: async (context, input) => {
+        const user = requireUser(context);
+        const targetId = (input as { userId?: unknown } | null)?.userId;
+        if (typeof targetId !== 'string') {
+          throw new RawLibError('VALIDATION_FAILED', '`userId` is required');
+        }
+        await setBlocked(database, user.id, targetId, false);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.presenceSet]: async (context, input) => {
+        const user = requireUser(context);
+        const ttl = (input as { ttlSeconds?: unknown } | null)?.ttlSeconds;
+        const ttlSeconds = typeof ttl === 'number' && ttl > 0 && ttl <= 300 ? ttl : 45;
+        await online.set(user.id, ttlSeconds);
+        return { ok: true, ttlSeconds };
+      },
+      [RAWLY_TARGETS.presenceWatch]: {
+        kind: 'stream',
+        description: 'Presence for accepted contacts',
+        handler: async function* (context) {
+          const user = requireUser(context);
+          const contacts = await listContacts(database, user.id);
+          const contactIds = contacts.accepted.map((contact) => contact.id);
+          let previous = '';
+          while (!context.signal.aborted) {
+            const ids = await online.online(contactIds);
+            const signature = ids.sort().join(',');
+            if (signature !== previous) {
+              previous = signature;
+              yield { online: ids, at: new Date().toISOString() };
+            }
+            await sleep(presencePollMs);
+          }
+        },
+      },
       [RAWLY_TARGETS.keyBackupPut]: async (context, input) => {
         const user = requireUser(context);
         if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -128,5 +247,6 @@ export function createM0Rawly() {
         },
       },
     } as unknown as Auth,
+    presence: new MemoryPresenceService(),
   });
 }

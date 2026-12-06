@@ -19,6 +19,8 @@ class Account {
 
 /// Domain port for authentication and device registration.
 abstract interface class AuthRepository {
+  String? get accessToken;
+
   Future<Account?> restore();
 
   Future<Account> login({required String identifier, required String password});

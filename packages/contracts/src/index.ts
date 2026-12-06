@@ -33,6 +33,7 @@ export const RAWLY_TARGETS = {
   relayAck: 'Relay:ack',
   relayReceipt: 'Relay:receipt',
   relayTyping: 'Relay:typing',
+  presenceSet: 'Presence:set',
   presenceWatch: 'Presence:watch',
 } as const;
 

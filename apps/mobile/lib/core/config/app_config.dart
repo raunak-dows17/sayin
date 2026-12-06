@@ -11,4 +11,13 @@ abstract final class AppConfig {
 
   /// Rawly HTTP path mounted by the server.
   static const String rawlyPath = '/api/rawly';
+
+  /// Rawly WebSocket endpoint derived from [apiBaseUrl].
+  static Uri get webSocketUrl {
+    final base = Uri.parse(apiBaseUrl);
+    return base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '/rawly/ws',
+    );
+  }
 }

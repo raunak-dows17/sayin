@@ -92,6 +92,27 @@ Login on a new device
 The server never receives a private key or password-derived key. The encrypted
 backup is user data, not a message.
 
+## Contacts and presence
+
+```text
+Contacts page
+  └─ ContactsStore
+      ├─ Contact:list / User:search        (Rawly HTTP)
+      ├─ Contact:request/accept/decline    (Rawly actions)
+      └─ LiveGateway
+           ├─ authenticated WebSocket hello
+           ├─ Presence:set every 30s
+           └─ Presence:watch stream → online contact ids
+
+Server
+  ├─ connections entity: sorted user pair + pending/accepted/blocked
+  ├─ Redis presence:presence:<userId> with TTL
+  └─ Presence:watch polls accepted contacts and emits deltas
+```
+
+Contact connections are the only social graph stored server-side. Presence
+expires automatically; there is no durable online history.
+
 ## Message path
 
 ```text

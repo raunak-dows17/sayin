@@ -1,8 +1,11 @@
 // The constructor mirrors the dependency names for readability.
 // ignore_for_file: prefer_initializing_formals
 
+import 'dart:async';
+
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/live/live_gateway.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/core/security/secure_store.dart';
 import 'package:sayin/core/storage/local_database.dart';
@@ -19,6 +22,7 @@ class AuthStore extends RawStore {
     required LocalDatabase database,
     required String deviceId,
     required String platform,
+    this.live,
   }) : _repository = repository,
        _identityService = identityService,
        _keyStore = keyStore,
@@ -32,6 +36,7 @@ class AuthStore extends RawStore {
   final LocalDatabase _database;
   final String _deviceId;
   final String _platform;
+  final LiveGateway? live;
 
   final RawValue<AuthStatus> status = RawValue<AuthStatus>(
     AuthStatus.unknown,
@@ -164,6 +169,7 @@ class AuthStore extends RawStore {
     }
     await _database.close();
     databaseReady.value = false;
+    await live?.disconnect();
     await _database.wipe();
     await _keyStore.clear();
     account.value = null;
@@ -182,6 +188,7 @@ class AuthStore extends RawStore {
     databaseReady.value = true;
     account.value = next;
     status.value = AuthStatus.authenticated;
+    unawaited(live?.connect());
     try {
       await _repository.registerDevice(current);
     } on Object {
@@ -197,5 +204,10 @@ class AuthStore extends RawStore {
     own(databaseReady);
     own(login);
     own(register);
+  }
+
+  @override
+  Future<void> onDispose() async {
+    await live?.dispose();
   }
 }

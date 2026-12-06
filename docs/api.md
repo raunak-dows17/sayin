@@ -40,6 +40,15 @@ install and stored in secure storage.
 | `Device:register` | action | upsert public device keys and key backup |
 | `KeyBackup:get` | read | fetch the opaque encrypted key backup |
 | `KeyBackup:put` | action | replace the encrypted key backup |
+| `User:search` | read | search by username prefix or exact email |
+| `Contact:list` | read | accepted/incoming/outgoing/blocked contacts |
+| `Contact:request` | action | request by `userId`, `username`, or `email` |
+| `Contact:accept` | action | accept an incoming request |
+| `Contact:decline` | action | decline an incoming request |
+| `Contact:remove` | action | remove an accepted contact |
+| `Block:add` / `Block:remove` | action | block or unblock a user |
+| `Presence:set` | action | heartbeat with `ttlSeconds` |
+| `Presence:watch` | stream | online accepted contacts |
 
 ## Streaming
 

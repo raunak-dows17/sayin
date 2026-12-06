@@ -118,6 +118,11 @@ class _Header extends StatelessWidget {
           ],
         ),
         const Spacer(),
+        IconButton(
+          tooltip: 'Contacts',
+          onPressed: () => unawaited(RawNav.of(context).push('/contacts')),
+          icon: const Icon(Icons.people_outline_rounded),
+        ),
         if (auth?.account.value != null) ...<Widget>[
           Text(auth!.account.value!.label, style: theme.textTheme.labelLarge),
           IconButton(

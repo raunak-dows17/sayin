@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — M2 contacts and presence
+
+### Added
+
+- Contact search by username prefix or exact email.
+- Contact request, accept, decline, remove, block, and unblock.
+- Contact snapshot with accepted, incoming, outgoing, and blocked groups.
+- Live presence over Rawly WebSocket streams with Redis TTL in production and an in-memory
+  implementation for tests.
+- Flutter contacts page, add-contact search, and presence dots.
+- Shared `LiveGateway` with authenticated `hello`, presence heartbeats, and reconnect primitives.
+- Server and Flutter tests for contact flows and presence.
+
+### Changed
+
+- `AuthStore` starts the live gateway after authentication and disconnects it on sign-out.
+
 ## 0.1.0 — M1 identity
 
 ### Added

@@ -3,9 +3,8 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M1 — identity**. Account registration/login, device keys, encrypted key backup,
-> SQLCipher activation, and the Rawly auth/device/backup endpoints are in place. Contacts, E2EE
-> messaging, and the relay land in M2–M4.
+> Status: **M2 — contacts and presence**. Identity, encrypted key backup, SQLCipher, contacts,
+> requests/blocks, and live presence are in place. E2EE messages and the relay land in M3–M4.
 
 ## Why this project
 

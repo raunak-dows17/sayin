@@ -14,6 +14,9 @@ class FakeAuthRepository implements AuthRepository {
   bool loggedOut = false;
 
   @override
+  String? get accessToken => 'test-token';
+
+  @override
   Future<Account?> restore() async => account;
 
   @override
