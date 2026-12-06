@@ -1,0 +1,7 @@
+packages:
+  - apps/server
+  - packages/*
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - raw_lib@2.4.0

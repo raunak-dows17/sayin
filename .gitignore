@@ -1,0 +1,40 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.log
+
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+pubspec_overrides.yaml
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/ios/Flutter/ephemeral/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+# The app is tested against a local raw_lib path override; regenerate and commit
+# a portable lockfile when the app is pinned to a published raw_lib.
+apps/mobile/pubspec.lock
+
+# Internal engineering notes: not part of the open-source repository.
+docs/internal/
+
+# Local databases / caches
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal

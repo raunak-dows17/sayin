@@ -1,0 +1,20 @@
+{
+  "name": "sayin",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @sayin/contracts build && pnpm --filter @sayin/server dev",
+    "build": "pnpm --filter @sayin/server build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "format": "pnpm -r --if-present format",
+    "db:up": "docker compose up -d postgres redis",
+    "db:down": "docker compose down",
+    "mobile:get": "cd apps/mobile && flutter pub get",
+    "mobile:test": "cd apps/mobile && flutter test"
+  }
+}

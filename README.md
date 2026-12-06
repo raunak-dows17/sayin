@@ -1,0 +1,126 @@
+# Sayin
+
+**End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
+server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
+
+> Status: **M0 — foundation**. The app shell, Rawly HTTP/SSE bridge, and design system are in place.
+> Authentication, contacts, E2EE messaging, and the relay land in M1–M5.
+
+## Why this project
+
+- **Private by construction.** The server stores accounts, contacts, devices, and public keys. Chat
+  messages and chat history stay on the device. The server only relays opaque ciphertext.
+- **Local-first.** SQLCipher-backed history is the source of truth. The UI reads from local reactive
+  queries; the network is a sync/relay concern.
+- **One protocol, many transports.** The same Rawly intents run over HTTP, WebSocket, SSE, and raw
+  TCP. Sayin exercises the whole `raw_lib` surface.
+- **Clean architecture.** Dart domain code has no `raw_lib`, Flutter, or HTTP imports; Node domain
+  code has no Express, Postgres, Redis, or `raw_lib` imports.
+
+## Architecture
+
+```text
+┌──────────────────────── Flutter app ────────────────────────┐
+│ presentation  RawStore / RawValue / RawCommand / RawBuilder │
+│      │                                                       │
+│ application   use cases                                      │
+│      │                                                       │
+│ domain        entities + repository ports (pure Dart)        │
+│      ▲                                                       │
+│ data          raw_lib client, SQLCipher store, crypto        │
+└──────┼───────────────────────────────────────────────────────┘
+       │  TLS + Rawly HTTP / WebSocket / SSE
+┌──────▼──────────────── Node server ──────────────────────────┐
+│ interfaces    Express auth, Rawly intents, WebSocket          │
+│ application   register, connect, relay, presence              │
+│ domain        account, device, contact, envelope              │
+│ infrastructure raw_lib auth/DB, Postgres, Redis, crypto      │
+└───────────────────────────────────────────────────────────────┘
+```
+
+```text
+apps/
+  server/    Express 5 + raw_lib + Postgres + Redis
+  mobile/    Flutter + raw_lib + SQLCipher
+packages/
+  contracts/ versioned wire types, Rawly targets, envelope schema
+docs/
+  architecture.md
+  security.md
+  adr/
+```
+
+## Quick start
+
+Requirements: Node 24+, pnpm 11+, Flutter 3.50+, Docker.
+
+```bash
+cp .env.example .env
+make install
+make db-up
+make dev                 # http://127.0.0.1:3000
+```
+
+Run the app:
+
+```bash
+cd apps/mobile
+flutter run --dart-define=SAYIN_API_URL=http://10.0.2.2:3000   # Android emulator
+flutter run --dart-define=SAYIN_API_URL=http://127.0.0.1:3000  # iOS simulator
+```
+
+The home screen calls `System:ping` over Rawly HTTP and shows the relay status.
+
+## Tests
+
+```bash
+pnpm --filter @sayin/server test
+pnpm --filter @sayin/server lint
+pnpm --filter @sayin/server typecheck
+pnpm --filter @sayin/server build
+
+cd apps/mobile
+flutter analyze --fatal-infos
+flutter test
+```
+
+CI runs both stacks, plus the pub.dev publish dry run for the app skeleton.
+
+## Security model (summary)
+
+- TLS in transit, plus E2EE for message content.
+- Ed25519 identity keys and X25519 key agreement; AES-256-GCM message payloads.
+- Private keys sealed with an Argon2id-derived key and backed up as an opaque server blob.
+- SQLCipher for local history; the database key lives in platform secure storage.
+- The server never persists plaintext messages or chat history; Redis holds ciphertext only with a
+  TTL for offline delivery.
+- Metadata is visible to the server: account identifiers, contact graph, devices, timestamps, and
+  ciphertext sizes. Sealed sender is not in v1.
+
+See [`docs/security.md`](docs/security.md) for the full model and limitations.
+
+## Roadmap
+
+| Milestone | Scope |
+| --- | --- |
+| **M0** | Monorepo, Express/Rawly adapter, Postgres/Redis, Flutter shell, theme, CI |
+| **M1** | Register/login/logout, device keys, encrypted key backup, SQLCipher open |
+| **M2** | Contact search/request/accept/block, presence |
+| **M3** | E2EE envelope, known-answer vectors, local message store |
+| **M4** | Redis relay queue, pending/ack, receipts, reconnect |
+| **M5** | Chat list, conversation, typing, read state, settings, safety numbers |
+| **M6** | Threat model, E2E tests, hardening, demo, benchmarks |
+
+## `raw_lib` notes
+
+The mobile app pins a public `raw_lib` revision in `pubspec.yaml`; local development uses the
+gitignored `pubspec_overrides.yaml` to point at the sibling checkout. The server uses the published
+`raw_lib` package. This keeps CI reproducible while letting us test fixes immediately.
+
+Engineering findings from exercising `raw_lib` are kept in a private, gitignored log
+(`docs/internal/`). They will be turned into upstream fixes and regression tests without being
+published with the app.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).

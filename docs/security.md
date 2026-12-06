@@ -1,0 +1,101 @@
+# Security model
+
+## Goals
+
+- The server cannot read message content or chat history.
+- A stolen server database does not expose messages.
+- A stolen device does not expose messages without the platform keystore/SQLCipher key.
+- The relay cannot be tricked into delivering to unrelated users.
+- Authentication and key material have one clear path per platform.
+
+## Non-goals for v1
+
+- Hiding social metadata from the server.
+- Post-compromise security / full ratchet.
+- Multi-device history synchronization.
+- Protection from a malicious client build served to a user.
+- Push notification payloads; background delivery is deferred.
+
+## Key hierarchy
+
+| Key | Lifetime | Storage |
+| --- | --- | --- |
+| Ed25519 identity/signature | account/device | secure storage; encrypted backup |
+| X25519 agreement | account/device | secure storage; encrypted backup |
+| SQLCipher database key | install | secure storage |
+| Per-message content key | one message | memory only |
+| Ephemeral X25519 wrap key | one recipient wrap | memory only |
+
+Private keys never reach Postgres in plaintext. The encrypted backup blob is stored server-side so a
+new device can restore the identity after password login.
+
+## Authentication
+
+- Register with email, username, and password.
+- Login with email or username plus password.
+- `raw_lib` owns password hashing (scrypt), sessions, refresh rotation, and revocation.
+- Passwords are sent over TLS to the server for verification; password auth is not E2EE.
+- Device registration requires an authenticated session.
+- One active device in v1; a new device revokes the old one.
+- Logout revokes the session and wipes local keys/history.
+
+## Message encryption
+
+1. Generate a random 256-bit content key.
+2. Encrypt the canonical message JSON with AES-256-GCM.
+3. For each recipient device, compute an ephemeral X25519 shared secret, derive a wrap key with
+   HKDF-SHA256, and AES-GCM-encrypt the content key.
+4. Sign the canonical envelope with the sender's Ed25519 key.
+5. AAD includes protocol version, chat id, sender, message id, and timestamp.
+
+Recipients verify the signature before decrypting. A swapped ciphertext, wrong key, or modified
+header fails authentication.
+
+## Transport
+
+- TLS for every network connection.
+- Rawly HTTP for auth and request/response intents.
+- Rawly WebSocket for relay, receipts, typing, and presence.
+- SSE is supported by the protocol and used as a fallback/diagnostic path.
+- The server validates envelope size, ids, timestamp skew, contact relationship, and replay ids.
+
+## Local storage
+
+- SQLCipher (via `package:sqlite3` build hooks, `source: sqlcipher`).
+- Collection-level data lives in `RawSqliteDocumentStore`.
+- The database key is 32 random bytes in Keychain/Keystore.
+- No tokens are stored in the app database; tokens live in secure storage.
+- Logout calls `clear()` on local collections and deletes the database + key.
+
+## Relay and offline queue
+
+- Redis stores ciphertext envelopes with a 7-day TTL.
+- Entries are deleted on recipient ack.
+- Dedupe keys prevent replay.
+- The server never writes message bodies to Postgres or logs.
+- Delivery receipts and typing events are ephemeral control messages.
+
+## Metadata exposed to the server
+
+- account identifiers and password verifier
+- public keys and device names
+- contact graph, blocks, presence
+- envelope sender/recipient, timestamp, ciphertext size
+- IP addresses and user agents in access logs
+
+Sealed sender and traffic-analysis resistance are future work.
+
+## Known limitations
+
+- DNS rebinding and hostile egress are proxy concerns.
+- Rate limiting must be configured at the proxy/server for production.
+- A malicious server can withhold, delay, or drop messages; it cannot forge content without the
+  sender key, but key substitution must be caught by safety numbers.
+- No post-compromise security until a ratchet is added.
+- Web storage, if added later, exposes collection names, ids, timestamps, and counts.
+- Dart cannot zeroize immutable key bytes; limit key lifetime and rotate on suspicion.
+
+## Reporting
+
+This is a learning/resume project. Do not use it for high-risk production conversations until the
+M6 threat-model review and external review are complete.

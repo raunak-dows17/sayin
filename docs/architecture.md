@@ -1,0 +1,113 @@
+# Architecture
+
+## Principles
+
+1. **Messages are local.** The server never persists chat or message rows.
+2. **Domain is pure.** Flutter domain imports no `raw_lib`, Flutter widgets, Dio, or platform APIs.
+   Node domain imports no Express, Postgres, Redis, or `raw_lib`.
+3. **Ports and adapters.** Repositories and services are interfaces in `domain/`, implementations in
+   `data/`/`infrastructure/`.
+4. **raw_lib at the edges.** Transport, auth, storage, notifications, and reactive state use
+   `raw_lib`; the domain does not.
+5. **One wire contract.** `packages/contracts` owns Rawly targets, envelope shape, and protocol
+   version. Server and app tests share fixtures.
+
+## Flutter layers
+
+```text
+features/<feature>/
+  domain/        entities, failures, repository ports
+  application/   use cases
+  data/          DTOs, maps, raw_lib data sources
+  presentation/  RawStore, RawCommand, widgets
+```
+
+- `app/` composes `RawScope`, `RawRouter`, theme, and bootstrap.
+- `core/` contains cross-feature primitives: config, crypto, storage, networking, result/error.
+- Presentation never calls Dio or `RawSocketClient` directly; it calls use cases.
+- Data maps `Snapshot`, `RawlyStreamEvent`, and `RawDocument` into domain results.
+
+### State and routing
+
+| Concern | Choice |
+| --- | --- |
+| DI | `RawScope` + typed `putLazy` |
+| Reactive state | `RawValue`, `RawComputed`, `RawStore` |
+| Async work | `RawCommand`, `RawAsyncValue` |
+| Debounce/typing | `RawWorker` |
+| Widget binding | `RawBuilder`, `RawSelector`, `RawListener` |
+| Navigation | `RawRouter` + `RawNav` |
+| Live transport | `RawSocketClient` |
+| Notifications | `RawNotificationCenter` |
+| Local database | `RawSqliteDocumentStore` |
+| HTTP/auth | `RawLibClient`, `SessionManager` |
+
+## Node layers
+
+```text
+domain/          accounts, devices, contacts, envelopes
+application/     use cases; depends on ports only
+infrastructure/  raw_lib auth/db, Postgres, Redis, signature verification
+interfaces/      Express routes, Rawly handlers, WebSocket server
+```
+
+### HTTP bridge
+
+`raw_lib` exposes Web-standard `Request`/`Response` handlers. Express uses Node request/response.
+`interfaces/http/fetch-adapter.ts` bridges them and preserves:
+
+- request body streaming and abort signals
+- response streaming (SSE)
+- `Set-Cookie`
+- backpressure and client disconnects
+
+The adapter is covered by a real HTTP + SSE test.
+
+## Message path
+
+```text
+Flutter ConversationStore
+  └─ SendMessage use case
+      ├─ EncryptEnvelope (content key + per-device wraps + signature)
+      ├─ Local message row (SQLCipher)
+      └─ Relay:send over Rawly
+             └─ Express Rawly handler
+                 ├─ validate contact + envelope size/id
+                 ├─ Redis ciphertext queue (TTL)
+                 └─ hub.publish user:<recipient>
+                        └─ RawSocketClient notification
+                             ├─ verify signature
+                             ├─ unwrap content key
+                             ├─ decrypt payload
+                             ├─ local SQLCipher row
+                             └─ Relay:ack + receipt
+```
+
+## Persistence boundaries
+
+| Data | Location | Server-readable |
+| --- | --- | --- |
+| Email, username, password hash | Postgres | yes |
+| Public device keys | Postgres | yes |
+| Encrypted private-key backup | Postgres blob | no |
+| Contacts, requests, blocks | Postgres | yes |
+| Presence | Redis, TTL | yes |
+| Offline envelope queue | Redis, TTL | ciphertext only |
+| Chats, messages, unread state | Flutter SQLCipher | no |
+| Message content | E2EE payload | no |
+
+## Platform strategy
+
+- Shared Flutter code stays on `dart:async`/`dart:convert`; `dart:io` and native SQLite live behind
+  adapters.
+- iOS and Android are the v1 targets.
+- Web can later use `storage_web` + `RawSocketClient` (WebSocket) without touching features.
+- Desktop can reuse SQLite and WebSocket/TCP transports.
+
+## Open architecture decisions
+
+- Full multi-device fan-out (envelope is ready; device UX is not).
+- Sealed sender / metadata hiding.
+- Message ratchet and post-compromise security.
+- Encrypted export/import for local history.
+- Redis pub/sub for multiple server instances.

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sayin.app/contracts/message-envelope-v1.json",
+  "title": "Sayin MessageEnvelopeV1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "id", "chatId", "sender", "sentAt", "payload", "wraps", "signature"],
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "chatId": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "sender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["userId", "deviceId", "keyFingerprint"],
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "keyFingerprint": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "sentAt": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "ciphertext"],
+      "properties": {
+        "nonce": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ciphertext": { "type": "string", "minLength": 1, "maxLength": 65536 }
+      }
+    },
+    "wraps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["userId", "deviceId", "ephemeralPublicKey", "nonce", "ciphertext"],
+        "properties": {
+          "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "ephemeralPublicKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "nonce": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "ciphertext": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        }
+      }
+    },
+    "signature": { "type": "string", "minLength": 1, "maxLength": 512 }
+  }
+}

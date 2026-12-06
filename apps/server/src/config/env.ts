@@ -1,0 +1,56 @@
+export type AppConfig = {
+  nodeEnv: 'development' | 'test' | 'production';
+  port: number;
+  logLevel: string;
+  databaseUrl: string;
+  redisUrl: string;
+  corsOrigins: string[];
+  relayTtlSeconds: number;
+};
+
+function required(env: NodeJS.ProcessEnv, name: string): string {
+  const value = env[name]?.trim();
+  if (!value) throw new Error(`Missing required environment variable ${name}`);
+  return value;
+}
+
+function integer(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative integer`);
+  }
+  return value;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const nodeEnv = (env.NODE_ENV?.trim() || 'development') as AppConfig['nodeEnv'];
+  if (!['development', 'test', 'production'].includes(nodeEnv)) {
+    throw new Error('NODE_ENV must be development, test, or production');
+  }
+
+  const origins = (env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  const databaseUrl =
+    env.DATABASE_URL?.trim() ||
+    (nodeEnv === 'production'
+      ? required(env, 'DATABASE_URL')
+      : 'postgres://sayin:sayin@127.0.0.1:5432/sayin');
+  const redisUrl =
+    env.REDIS_URL?.trim() ||
+    (nodeEnv === 'production' ? required(env, 'REDIS_URL') : 'redis://127.0.0.1:6379');
+
+  return {
+    nodeEnv,
+    port: integer(env, 'PORT', 3000),
+    logLevel: env.LOG_LEVEL?.trim() || 'info',
+    databaseUrl,
+    redisUrl,
+    corsOrigins: origins,
+    relayTtlSeconds: integer(env, 'RELAY_TTL_SECONDS', 7 * 24 * 60 * 60),
+  };
+}
