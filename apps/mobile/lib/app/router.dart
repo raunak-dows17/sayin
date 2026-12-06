@@ -1,15 +1,35 @@
-// Flutter 3.50 moves Material to package:material_ui, but raw_lib's RawApp
-// still accepts Flutter's ThemeData. Keep the compatible import for now.
+// Flutter 3.50 Material migration; raw_lib's widgets use Flutter Material.
 // ignore_for_file: deprecated_member_use, migrate_design_widgets
 import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/auth/presentation/login_page.dart';
+import 'package:sayin/features/auth/presentation/register_page.dart';
 import 'package:sayin/features/health/presentation/home_page.dart';
 
-RawRouter buildAppRouter() {
+RawRouter buildAppRouter(RawScope scope) {
+  final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
+  RawRouteGuard? guard;
+  if (auth != null) {
+    guard = (match) {
+      final signedIn = auth.isAuthenticated;
+      final public = match.path == '/login' || match.path == '/register';
+      if (!signedIn && !public) return '/login';
+      if (signedIn && public) return '/';
+      return null;
+    };
+  }
+
   return RawRouter(
+    guard: guard,
     routes: <RawRoute>[
       RawRoute(path: '/', builder: (context, match) => const HomePage()),
+      RawRoute(path: '/login', builder: (context, match) => const LoginPage()),
+      RawRoute(
+        path: '/register',
+        builder: (context, match) => const RegisterPage(),
+      ),
     ],
     notFoundBuilder: (context) => Scaffold(
       appBar: AppBar(title: const Text('Not found')),

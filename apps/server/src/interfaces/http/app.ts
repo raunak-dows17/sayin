@@ -2,22 +2,35 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import type { Auth } from 'raw_lib/auth';
 import type { Rawly } from 'raw_lib/rawly';
 import { rawlyHandler } from 'raw_lib/rawly';
 import { createRawlySseHandler } from 'raw_lib/rawly/sse';
-
 import type { AppConfig } from '../../config/env.js';
+import type { Database } from '../../infrastructure/db.js';
+import { createAuthRouter } from './auth.routes.js';
 import { mountFetchHandler } from './fetch-adapter.js';
 
 export type CreateAppOptions = {
   rawly: Rawly;
   config: AppConfig;
   logger: Logger;
+  auth?: Auth;
+  database?: Database;
+  redis?: Redis;
 };
 
-export function createApp({ rawly, config, logger }: CreateAppOptions): Express {
+export function createApp({
+  rawly,
+  config,
+  logger,
+  auth,
+  database,
+  redis,
+}: CreateAppOptions): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -65,6 +78,36 @@ export function createApp({ rawly, config, logger }: CreateAppOptions): Express 
       uptimeSeconds: Math.round(process.uptime()),
     });
   });
+
+  app.get('/ready', async (_req, res) => {
+    const checks: Record<string, string> = {};
+    try {
+      if (database) {
+        await database.ping();
+        checks.database = 'ok';
+      } else {
+        checks.database = 'skipped';
+      }
+    } catch {
+      checks.database = 'failed';
+    }
+    try {
+      if (redis) {
+        await redis.ping();
+        checks.redis = 'ok';
+      } else {
+        checks.redis = 'skipped';
+      }
+    } catch {
+      checks.redis = 'failed';
+    }
+    const ok = Object.values(checks).every((value) => value !== 'failed');
+    res.status(ok ? 200 : 503).json({ status: ok ? 'ok' : 'degraded', checks });
+  });
+
+  if (auth && database) {
+    app.use('/api/auth', express.json({ limit: '64kb' }), createAuthRouter({ auth, database }));
+  }
 
   // Mount the Web-standard raw_lib handlers before any JSON body parser so the
   // adapter can stream the original request body.

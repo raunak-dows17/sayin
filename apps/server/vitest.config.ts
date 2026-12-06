@@ -6,5 +6,10 @@ export default defineConfig({
     globals: true,
     fileParallelism: false,
     restoreMocks: true,
+    server: {
+      deps: {
+        external: [/node_modules/],
+      },
+    },
   },
 });

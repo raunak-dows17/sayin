@@ -64,6 +64,34 @@ interfaces/      Express routes, Rawly handlers, WebSocket server
 The adapter is covered by a real HTTP + SSE test. A Rawly WebSocket server attaches to the same
 Node HTTP server, and a client query is covered by an integration test.
 
+## Identity bootstrap
+
+```text
+App start
+  ├─ read/create deviceId from secure storage
+  ├─ restore raw_lib session
+  ├─ load device identity from secure storage
+  ├─ open SQLCipher history
+  └─ router guard: signed out → /login
+
+Register
+  ├─ generate Ed25519 + X25519 keys
+  ├─ Argon2id(password) → AES-GCM identity backup
+  ├─ POST /api/auth/register (keys + opaque backup)
+  ├─ store private keys + DB key in Keychain/Keystore
+  └─ open SQLCipher
+
+Login on a new device
+  ├─ POST /api/auth/login
+  ├─ GET KeyBackup:get
+  ├─ Argon2id(password) → decrypt identity
+  ├─ Device:register (new deviceId, revokes old sessions)
+  └─ open SQLCipher
+```
+
+The server never receives a private key or password-derived key. The encrypted
+backup is user data, not a message.
+
 ## Message path
 
 ```text

@@ -4,6 +4,7 @@ export type AppConfig = {
   logLevel: string;
   databaseUrl: string;
   redisUrl: string;
+  authSecret: string;
   corsOrigins: string[];
   relayTtlSeconds: number;
 };
@@ -44,12 +45,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     env.REDIS_URL?.trim() ||
     (nodeEnv === 'production' ? required(env, 'REDIS_URL') : 'redis://127.0.0.1:6379');
 
+  const authSecret =
+    env.AUTH_SECRET?.trim() ||
+    (nodeEnv === 'production'
+      ? required(env, 'AUTH_SECRET')
+      : 'sayin-development-auth-secret-change-me');
+
   return {
     nodeEnv,
     port: integer(env, 'PORT', 3000),
     logLevel: env.LOG_LEVEL?.trim() || 'info',
     databaseUrl,
     redisUrl,
+    authSecret,
     corsOrigins: origins,
     relayTtlSeconds: integer(env, 'RELAY_TTL_SECONDS', 7 * 24 * 60 * 60),
   };

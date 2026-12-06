@@ -3,8 +3,9 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M0 — foundation**. The app shell, Rawly HTTP/SSE/WebSocket bridge, and design system
-> are in place. Authentication, contacts, E2EE messaging, and the relay land in M1–M5.
+> Status: **M1 — identity**. Account registration/login, device keys, encrypted key backup,
+> SQLCipher activation, and the Rawly auth/device/backup endpoints are in place. Contacts, E2EE
+> messaging, and the relay land in M2–M4.
 
 ## Why this project
 
@@ -57,9 +58,12 @@ Requirements: Node 24+, pnpm 11+, Flutter 3.50+, Docker.
 ```bash
 cp .env.example .env
 make install
-make db-up
-make dev                 # http://127.0.0.1:3000
+make db-up                 # Postgres + Redis
+make dev                   # http://127.0.0.1:3000
 ```
+
+The server requires Postgres and Redis. `make db-up` uses Docker Compose; install the Compose plugin
+if `docker compose` is unavailable.
 
 Run the app:
 
@@ -69,8 +73,10 @@ flutter run --dart-define=SAYIN_API_URL=http://10.0.2.2:3000   # Android emulato
 flutter run --dart-define=SAYIN_API_URL=http://127.0.0.1:3000  # iOS simulator
 ```
 
-The home screen calls `System:ping` over Rawly HTTP and shows the relay status. The server also
-mounts a Rawly WebSocket endpoint at `/rawly/ws`.
+Register on the login screen. The client generates an Ed25519 + X25519 identity, seals it with an
+Argon2id-derived backup key, registers the device, and opens the SQLCipher database. The home screen
+calls `System:ping` over Rawly HTTP and shows the relay status. The server also mounts a Rawly
+WebSocket endpoint at `/rawly/ws`.
 
 ## Tests
 
@@ -95,10 +101,13 @@ CI runs both stacks, plus the pub.dev publish dry run for the app skeleton.
 - SQLCipher for local history; the database key lives in platform secure storage.
 - The server never persists plaintext messages or chat history; Redis holds ciphertext only with a
   TTL for offline delivery.
+- One active device in v1. A new device restores the identity from the encrypted backup but starts
+  with empty local history.
 - Metadata is visible to the server: account identifiers, contact graph, devices, timestamps, and
   ciphertext sizes. Sealed sender is not in v1.
 
-See [`docs/security.md`](docs/security.md) for the full model and limitations.
+See [`docs/security.md`](docs/security.md) for the full model and limitations, and
+[`docs/api.md`](docs/api.md) for the current auth and Rawly surface.
 
 ## Roadmap
 

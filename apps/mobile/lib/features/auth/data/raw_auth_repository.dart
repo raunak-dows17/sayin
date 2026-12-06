@@ -1,0 +1,110 @@
+import 'package:raw_lib/raw_lib.dart';
+
+import 'package:sayin/core/config/app_config.dart';
+import 'package:sayin/core/security/identity_service.dart';
+import 'package:sayin/core/security/secure_store.dart';
+import 'package:sayin/features/auth/domain/auth_repository.dart';
+
+/// raw_lib-backed auth gateway.
+class RawAuthRepository implements AuthRepository {
+  RawAuthRepository({
+    required String deviceId,
+    RawLibClient? client,
+    SecureTokenStore? tokenStore,
+  }) : _client =
+           client ??
+           RawLibClient(baseUrl: AppConfig.apiBaseUrl, deviceId: deviceId) {
+    _session = _client.createSession<AuthUser>(
+      store: tokenStore ?? SecureTokenStore(),
+      decodeUser: AuthUser.fromJson,
+      deviceId: deviceId,
+    );
+  }
+
+  final RawLibClient _client;
+  late final SessionManager<AuthUser> _session;
+
+  @override
+  Future<Account?> restore() async {
+    await _session.restore();
+    if (_session.isAuthenticated && _session.state.user == null) {
+      await _session.me();
+    }
+    return _account;
+  }
+
+  @override
+  Future<Account> login({
+    required String identifier,
+    required String password,
+  }) async {
+    await _session.login(email: identifier, password: password);
+    return _requireAccount();
+  }
+
+  @override
+  Future<Account> register({
+    required String email,
+    required String username,
+    required String password,
+    required DeviceIdentity identity,
+    required DeviceKeyBackup backup,
+    String? displayName,
+  }) async {
+    await _session.register(
+      email: email,
+      password: password,
+      username: username,
+      displayName: displayName,
+      extra: <String, dynamic>{
+        'device': identity.toDeviceJson(),
+        'keyBackup': backup.toJson(),
+      },
+    );
+    return _requireAccount();
+  }
+
+  @override
+  Future<void> logout() => _session.logout();
+
+  @override
+  Future<DeviceKeyBackup?> fetchKeyBackup() async {
+    final result = await _client.rawly.callTarget('KeyBackup:get');
+    final data = asJson(result.unwrap());
+    if (data == null) return null;
+    final backup = asJson(data['backup']);
+    if (backup == null) return null;
+    return DeviceKeyBackup.fromJson(backup);
+  }
+
+  @override
+  Future<void> registerDevice(DeviceIdentity identity) async {
+    await _client.rawly.callTarget(
+      'Device:register',
+      kind: IntentKind.action,
+      input: identity.toDeviceJson(),
+    );
+  }
+
+  Account? get _account {
+    final user = _session.state.user;
+    if (user == null || !_session.isAuthenticated) return null;
+    return Account(
+      id: user.id ?? '',
+      email: user.email ?? '',
+      username: user.username ?? '',
+      displayName: user.displayName,
+    );
+  }
+
+  Account _requireAccount() {
+    final account = _account;
+    if (account == null) {
+      throw const RawLibException(
+        code: 'UNAUTHORIZED',
+        message: 'The auth response did not include a user',
+      );
+    }
+    return account;
+  }
+}

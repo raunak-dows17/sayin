@@ -8,6 +8,7 @@ import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
 import 'package:sayin/core/config/app_config.dart';
+import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/health/presentation/home_store.dart';
 
 /// The foundation screen: proves the app shell, DI, state, and Rawly wiring.
@@ -16,7 +17,9 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final store = RawScopeProvider.of(context).read<HomeStore>();
+    final scope = RawScopeProvider.of(context);
+    final store = scope.read<HomeStore>();
+    final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -24,7 +27,7 @@ class HomePage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: <Widget>[
-            _Header(theme: theme),
+            _Header(theme: theme, auth: auth),
             const SizedBox(height: 40),
             Text('Private by design.', style: theme.textTheme.displaySmall),
             const SizedBox(height: 12),
@@ -72,9 +75,10 @@ class HomePage extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.theme});
+  const _Header({required this.theme, this.auth});
 
   final ThemeData theme;
+  final AuthStore? auth;
 
   @override
   Widget build(BuildContext context) {
@@ -114,12 +118,23 @@ class _Header extends StatelessWidget {
           ],
         ),
         const Spacer(),
-        Chip(
-          label: const Text('M0'),
-          visualDensity: VisualDensity.compact,
-          side: BorderSide(color: theme.colorScheme.outlineVariant),
-          backgroundColor: theme.colorScheme.surfaceContainerLow,
-        ),
+        if (auth?.account.value != null) ...<Widget>[
+          Text(auth!.account.value!.label, style: theme.textTheme.labelLarge),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: () {
+              unawaited(auth!.signOut());
+              unawaited(RawNav.of(context).go('/login'));
+            },
+            icon: const Icon(Icons.logout_rounded),
+          ),
+        ] else
+          Chip(
+            label: const Text('M1'),
+            visualDensity: VisualDensity.compact,
+            side: BorderSide(color: theme.colorScheme.outlineVariant),
+            backgroundColor: theme.colorScheme.surfaceContainerLow,
+          ),
       ],
     );
   }

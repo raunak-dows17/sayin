@@ -1,0 +1,40 @@
+import 'package:sayin/core/security/identity_service.dart';
+
+/// A signed-in account as the UI needs it.
+class Account {
+  const Account({
+    required this.id,
+    required this.email,
+    required this.username,
+    this.displayName,
+  });
+
+  final String id;
+  final String email;
+  final String username;
+  final String? displayName;
+
+  String get label => displayName?.isNotEmpty == true ? displayName! : username;
+}
+
+/// Domain port for authentication and device registration.
+abstract interface class AuthRepository {
+  Future<Account?> restore();
+
+  Future<Account> login({required String identifier, required String password});
+
+  Future<Account> register({
+    required String email,
+    required String username,
+    required String password,
+    required DeviceIdentity identity,
+    required DeviceKeyBackup backup,
+    String? displayName,
+  });
+
+  Future<void> logout();
+
+  Future<DeviceKeyBackup?> fetchKeyBackup();
+
+  Future<void> registerDevice(DeviceIdentity identity);
+}

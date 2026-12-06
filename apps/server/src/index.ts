@@ -3,14 +3,22 @@ import { pino } from 'pino';
 import { createRawlyWebSocketServer } from 'raw_lib/rawly/ws';
 
 import { loadConfig } from './config/env.js';
+import { createSayinAuth } from './infrastructure/auth.js';
+import { createDatabase } from './infrastructure/db.js';
+import { createRedis } from './infrastructure/redis.js';
 import { createApp } from './interfaces/http/app.js';
-import { createM0Rawly } from './interfaces/rawly/bootstrap.js';
+import { createSayinRawly } from './interfaces/rawly/bootstrap.js';
 
 const config = loadConfig();
 const logger = pino({ level: config.logLevel });
 
-const rawly = createM0Rawly();
-const app = createApp({ rawly, config, logger });
+const database = await createDatabase(config.databaseUrl);
+const redis = createRedis(config.redisUrl);
+await redis.connect();
+await redis.ping();
+const auth = createSayinAuth(database, config.authSecret);
+const rawly = createSayinRawly({ database, auth });
+const app = createApp({ rawly, auth, database, redis, config, logger });
 const server = createServer(app);
 const websocket = await createRawlyWebSocketServer({
   rawly,
@@ -33,6 +41,8 @@ async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutting down');
   await websocket.close();
   await new Promise<void>((resolve) => server.close(() => resolve()));
+  await redis.quit();
+  await database.close();
   process.exit(0);
 }
 
