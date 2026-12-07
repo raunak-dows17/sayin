@@ -16,6 +16,7 @@ export const RAWLY_TARGETS = {
   systemTicks: 'System:ticks',
   userMe: 'User:me',
   userSearch: 'User:search',
+  profileUpdate: 'Profile:update',
   contactList: 'Contact:list',
   contactRequest: 'Contact:request',
   contactAccept: 'Contact:accept',

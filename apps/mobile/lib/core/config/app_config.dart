@@ -6,7 +6,7 @@ abstract final class AppConfig {
   /// `--dart-define=SAYIN_API_URL=http://10.0.2.2:3000`
   static const String apiBaseUrl = String.fromEnvironment(
     'SAYIN_API_URL',
-    defaultValue: 'http://127.0.0.1:3000',
+    defaultValue: 'http://192.168.87.6:3000',
   );
 
   /// Rawly HTTP path mounted by the server.
