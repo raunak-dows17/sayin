@@ -62,8 +62,17 @@ make db-up                 # Postgres + Redis
 make dev                   # http://127.0.0.1:3000
 ```
 
-The server requires Postgres and Redis. `make db-up` uses Docker Compose; install the Compose plugin
-if `docker compose` is unavailable.
+The server requires Postgres and Redis. `make db-up` uses Docker Compose. If the Compose plugin is
+unavailable, start Homebrew Postgres/Redis and create the local role and database once:
+
+```bash
+brew services start postgresql@17
+brew services start redis
+make db-local
+```
+
+`make db-local` is idempotent. Its defaults match `.env` and Docker Compose; override them with
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` if needed.
 
 Run the app:
 

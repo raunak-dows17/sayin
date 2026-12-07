@@ -1,4 +1,4 @@
-.PHONY: install dev test lint format db-up db-down mobile-get mobile-test
+.PHONY: install dev test lint format db-up db-local db-down mobile-get mobile-test
 
 install:
 	pnpm install
@@ -21,6 +21,9 @@ format:
 
 db-up:
 	docker compose up -d postgres redis
+
+db-local:
+	./scripts/setup-local-db.sh
 
 db-down:
 	docker compose down
