@@ -6,12 +6,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
-import 'package:sayin/app/theme.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
-import 'package:sayin/features/health/presentation/home_store.dart';
 import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 /// Home for normal users: privacy, conversations, and contacts.
@@ -21,7 +20,6 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = RawScopeProvider.of(context);
-    final store = scope.read<HomeStore>();
     final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
     final theme = Theme.of(context);
 
@@ -31,67 +29,10 @@ class HomePage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: <Widget>[
             _Header(theme: theme, auth: auth),
-            const SizedBox(height: 36),
-            Text('Private by design.', style: theme.textTheme.displaySmall),
-            const SizedBox(height: 12),
-            Text(
-              'End-to-end encrypted conversations, photos, and videos, with '
-              'history that stays on your device.',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 22),
-            FilledButton.icon(
-              onPressed: () => unawaited(RawNav.of(context).push('/security')),
-              icon: const Icon(Icons.shield_outlined),
-              label: const Text('How your privacy works'),
-            ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 30),
+            Text('Your chats', style: theme.textTheme.displaySmall),
+            const SizedBox(height: 16),
             _RecentChats(auth: auth, theme: theme),
-            const SizedBox(height: 18),
-            _ConnectionCard(store: store, theme: theme),
-            const SizedBox(height: 18),
-            const _FeatureCard(
-              icon: Icons.lock_outline_rounded,
-              title: 'Only the two of you can read it',
-              body:
-                  'Messages are locked on your device before they are sent. '
-                  'Sayin cannot open them.',
-            ),
-            const SizedBox(height: 12),
-            const _FeatureCard(
-              icon: Icons.photo_library_outlined,
-              title: 'Private photos and videos',
-              body:
-                  'Chat media is encrypted before upload and saved in this '
-                  "device's protected storage.",
-            ),
-            const SizedBox(height: 12),
-            const _FeatureCard(
-              icon: Icons.smartphone_rounded,
-              title: 'Your history stays here',
-              body:
-                  'Chats and media live on this phone. A new device starts '
-                  'with a clean history.',
-            ),
-            const SizedBox(height: 12),
-            const _FeatureCard(
-              icon: Icons.verified_user_outlined,
-              title: 'Verify the person you talk to',
-              body:
-                  'Compare a safety number from the chat. Sayin warns you if '
-                  'their device key changes.',
-            ),
-            const SizedBox(height: 28),
-            Center(
-              child: Text(
-                'Sayin · Private conversations, by default',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -256,6 +197,13 @@ class _RecentChatsState extends State<_RecentChats> {
             .where((summary) => summary.peerUserId != self?.id)
             .take(4)
             .toList();
+        ChatSummary? selfSummary;
+        for (final summary in chats.chats.value) {
+          if (summary.peerUserId == self?.id) {
+            selfSummary = summary;
+            break;
+          }
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,7 +229,11 @@ class _RecentChatsState extends State<_RecentChats> {
                 child: ListTile(
                   leading: const ContactAvatar(label: 'N'),
                   title: Text(self.label),
-                  subtitle: const Text('Notes, links, and files for yourself'),
+                  subtitle: Text(
+                    selfSummary?.lastBody ?? '@${self.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => unawaited(_open(chats, self)),
                 ),
@@ -325,145 +277,6 @@ class _RecentChatsState extends State<_RecentChats> {
           ],
         );
       },
-    );
-  }
-}
-
-class _ConnectionCard extends StatelessWidget {
-  const _ConnectionCard({required this.store, required this.theme});
-
-  final HomeStore store;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    return RawBuilder(
-      builder: (context) {
-        final state = store.check.state.value;
-        final isLoading = state.isLoading;
-        final connected = state.dataOrNull != null;
-        final failed = state.errorOrNull != null;
-        final label = isLoading
-            ? 'Checking your connection…'
-            : connected
-            ? 'You are connected'
-            : failed
-            ? 'Sayin is unreachable'
-            : 'Not checked yet';
-        final detail = connected
-            ? 'New messages can arrive in real time.'
-            : failed
-            ? 'Check your internet connection and try again.'
-            : 'Sayin will check again when you send or refresh.';
-        final color = connected
-            ? SayinTheme.mint
-            : failed
-            ? theme.colorScheme.error
-            : theme.colorScheme.onSurfaceVariant;
-
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: <Widget>[
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(label, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 3),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Check connection',
-                  onPressed: isLoading
-                      ? null
-                      : () => unawaited(store.checkBackend()),
-                  icon: isLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                icon,
-                color: theme.colorScheme.onSecondaryContainer,
-                size: 21,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(title, style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(
-                    body,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/media/domain/media.dart';
 import 'package:sayin/features/profile/domain/profile_repository.dart';
@@ -109,6 +110,16 @@ class _ProfilePageState extends State<ProfilePage> {
         displayName: _name.text.trim().isEmpty ? null : _name.text.trim(),
         avatarMediaId: avatarId,
       );
+      final auth = scope.read<AuthStore>();
+      final current = auth.account.value;
+      if (current != null) {
+        auth.account.value = Account(
+          id: current.id,
+          email: current.email,
+          username: current.username,
+          displayName: updated.displayName,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _profile = updated;

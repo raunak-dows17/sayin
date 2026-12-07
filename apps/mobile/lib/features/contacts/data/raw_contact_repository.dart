@@ -3,24 +3,22 @@
 
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/rawly/rawly_gateway.dart';
+
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 
 /// Rawly-backed contacts gateway.
 class RawContactRepository implements ContactRepository {
-  RawContactRepository({required this.client});
+  RawContactRepository({required this.rawly});
 
-  final RawLibClient client;
+  final RawlyGateway rawly;
 
   Future<Object?> _call(
     String target, {
     IntentKind kind = IntentKind.read,
     Object? input,
   }) async {
-    final result = await client.rawly.callTarget(
-      target,
-      kind: kind,
-      input: input,
-    );
+    final result = await rawly.callTarget(target, kind: kind, input: input);
     return result.unwrap();
   }
 

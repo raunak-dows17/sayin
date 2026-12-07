@@ -16,8 +16,15 @@ class Contact {
 }
 
 /// A local-only "message yourself" contact, like WhatsApp's notes chat.
-Contact selfContact({required String userId, required String username}) {
-  return Contact(id: userId, username: username, displayName: 'Notes to self');
+Contact selfContact({
+  required String userId,
+  required String username,
+  String? displayName,
+}) {
+  final name = (displayName?.trim().isNotEmpty ?? false)
+      ? displayName!.trim()
+      : username;
+  return Contact(id: userId, username: username, displayName: '$name (You)');
 }
 
 /// Accepted, pending, and blocked contact groups.

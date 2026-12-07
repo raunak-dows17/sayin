@@ -1,19 +1,21 @@
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/rawly/rawly_gateway.dart';
+
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 
 /// Rawly-backed relay for encrypted envelopes.
 class RawRelayRepository implements RelayRepository {
-  RawRelayRepository({required this.client});
+  RawRelayRepository({required this.rawly});
 
-  final RawLibClient client;
+  final RawlyGateway rawly;
 
   @override
   Future<void> send({
     required String toUserId,
     required Map<String, dynamic> envelope,
   }) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:send',
       kind: IntentKind.action,
       input: <String, dynamic>{'toUserId': toUserId, 'envelope': envelope},
@@ -23,7 +25,7 @@ class RawRelayRepository implements RelayRepository {
 
   @override
   Future<List<Map<String, dynamic>>> pending({int limit = 50}) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:pending',
       input: <String, dynamic>{'limit': limit},
     );
@@ -36,7 +38,7 @@ class RawRelayRepository implements RelayRepository {
   @override
   Future<void> ack(List<String> envelopeIds) async {
     if (envelopeIds.isEmpty) return;
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:ack',
       kind: IntentKind.action,
       input: <String, dynamic>{'envelopeIds': envelopeIds},
@@ -51,7 +53,7 @@ class RawRelayRepository implements RelayRepository {
     required String chatId,
     required ReceiptType type,
   }) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:receipt',
       kind: IntentKind.action,
       input: <String, dynamic>{
@@ -67,7 +69,7 @@ class RawRelayRepository implements RelayRepository {
 
   @override
   Future<List<RelayReceipt>> pendingReceipts({int limit = 50}) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:receipts',
       input: <String, dynamic>{'limit': limit},
     );
@@ -83,7 +85,7 @@ class RawRelayRepository implements RelayRepository {
   @override
   Future<void> ackReceipts(List<String> receiptIds) async {
     if (receiptIds.isEmpty) return;
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:receiptAck',
       kind: IntentKind.action,
       input: <String, dynamic>{'receiptIds': receiptIds},
@@ -96,7 +98,7 @@ class RawRelayRepository implements RelayRepository {
     required String toUserId,
     required bool typing,
   }) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:typing',
       kind: IntentKind.action,
       input: <String, dynamic>{'toUserId': toUserId, 'typing': typing},
@@ -106,7 +108,7 @@ class RawRelayRepository implements RelayRepository {
 
   @override
   Future<bool> typingStatus(String peerUserId) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Relay:typingStatus',
       input: <String, dynamic>{'peerUserId': peerUserId},
     );

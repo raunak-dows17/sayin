@@ -1,16 +1,18 @@
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/rawly/rawly_gateway.dart';
+
 import 'package:sayin/features/profile/domain/profile_repository.dart';
 
 /// Rawly-backed public profile gateway.
 class RawProfileRepository implements ProfileRepository {
-  RawProfileRepository({required this.client});
+  RawProfileRepository({required this.rawly});
 
-  final RawLibClient client;
+  final RawlyGateway rawly;
 
   @override
   Future<UserProfile> fetch() async {
-    final result = await client.rawly.callTarget('User:me');
+    final result = await rawly.callTarget('User:me');
     final data = asJson(result.unwrap());
     return _profile(asJson(data?['profile']));
   }
@@ -20,7 +22,7 @@ class RawProfileRepository implements ProfileRepository {
     String? displayName,
     String? avatarMediaId,
   }) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Profile:update',
       kind: IntentKind.action,
       input: <String, dynamic>{

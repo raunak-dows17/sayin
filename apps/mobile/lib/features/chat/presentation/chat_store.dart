@@ -119,7 +119,11 @@ class ChatStore extends RawStore {
       messages.value = await repository.messagesFor(_chatId!);
       await repository.markChatRead(_chatId!);
       await _sendReadReceipts(messages.value);
-      await refreshTrust();
+      try {
+        await refreshTrust();
+      } on Object {
+        // Trust is a safety warning, not a prerequisite for reading history.
+      }
       await refreshTyping();
       await refreshChats();
       error.value = null;

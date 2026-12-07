@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -84,10 +85,21 @@ class _ChatsPageState extends State<ChatsPage> {
         builder: (context) {
           final self = account == null
               ? null
-              : selfContact(userId: account.id, username: account.username);
+              : selfContact(
+                  userId: account.id,
+                  username: account.username,
+                  displayName: account.displayName,
+                );
           final summaries = chats.chats.value
               .where((summary) => summary.peerUserId != self?.id)
               .toList();
+          ChatSummary? selfSummary;
+          for (final summary in chats.chats.value) {
+            if (summary.peerUserId == self?.id) {
+              selfSummary = summary;
+              break;
+            }
+          }
           if (chats.loading.value && summaries.isEmpty && self == null) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -112,8 +124,10 @@ class _ChatsPageState extends State<ChatsPage> {
                   child: ListTile(
                     leading: const ContactAvatar(label: 'N'),
                     title: Text(self.label),
-                    subtitle: const Text(
-                      'Notes, links, and files for yourself',
+                    subtitle: Text(
+                      selfSummary?.lastBody ?? '@${self.username}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => unawaited(_open(chats, self)),

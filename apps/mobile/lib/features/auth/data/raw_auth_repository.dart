@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/config/app_config.dart';
+import 'package:sayin/core/rawly/rawly_gateway.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/core/security/secure_store.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
@@ -19,10 +21,30 @@ class RawAuthRepository implements AuthRepository {
       decodeUser: AuthUser.fromJson,
       deviceId: deviceId,
     );
+    rawly = AuthenticatedRawly(client: _client, session: _session);
+    // Keep Rawly and REST requests on the exact session that was created.
+    // raw_lib normally attaches these itself; this guard also covers a client
+    // reused across a device-id or token transition.
+    _client.addInterceptor(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          final token = await _session.accessToken();
+          if (token != null && token.isNotEmpty) {
+            options.headers['authorization'] = 'Bearer $token';
+          }
+          final sessionDevice = await _session.ensureDeviceId();
+          if (sessionDevice != null && sessionDevice.isNotEmpty) {
+            options.headers['x-device-id'] = sessionDevice;
+          }
+          handler.next(options);
+        },
+      ),
+    );
   }
 
   final RawLibClient _client;
   late final SessionManager<AuthUser> _session;
+  late final RawlyGateway rawly;
 
   RawLibClient get client => _client;
 
@@ -76,7 +98,7 @@ class RawAuthRepository implements AuthRepository {
 
   @override
   Future<DeviceKeyBackup?> fetchKeyBackup() async {
-    final result = await _client.rawly.callTarget('KeyBackup:get');
+    final result = await rawly.callTarget('KeyBackup:get');
     final data = asJson(result.unwrap());
     if (data == null) return null;
     final backup = asJson(data['backup']);
@@ -86,7 +108,7 @@ class RawAuthRepository implements AuthRepository {
 
   @override
   Future<void> registerDevice(DeviceIdentity identity) async {
-    await _client.rawly.callTarget(
+    await rawly.callTarget(
       'Device:register',
       kind: IntentKind.action,
       input: identity.toDeviceJson(),

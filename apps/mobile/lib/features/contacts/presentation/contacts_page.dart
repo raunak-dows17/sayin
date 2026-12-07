@@ -121,13 +121,15 @@ class _ContactsPageState extends State<ContactsPage> {
                     contact: selfContact(
                       userId: account.id,
                       username: account.username,
+                      displayName: account.displayName,
                     ),
-                    subtitle: 'Notes, links, and files for yourself',
+                    subtitle: '@${account.username}',
                     onTap: () => unawaited(
                       _openChat(
                         selfContact(
                           userId: account.id,
                           username: account.username,
+                          displayName: account.displayName,
                         ),
                       ),
                     ),

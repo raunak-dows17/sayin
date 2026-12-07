@@ -49,15 +49,15 @@ RawScope createAppScope({
     accessToken: () async => authRepository.accessToken,
     userId: () => authRepository.userId,
   );
-  final contactRepository = RawContactRepository(client: authRepository.client);
+  final contactRepository = RawContactRepository(rawly: authRepository.rawly);
   final messageRepository = RawMessageRepository(database: database);
-  final deviceDirectory = RawDeviceDirectory(client: authRepository.client);
-  final relayRepository = RawRelayRepository(client: authRepository.client);
+  final deviceDirectory = RawDeviceDirectory(rawly: authRepository.rawly);
+  final relayRepository = RawRelayRepository(rawly: authRepository.rawly);
   final trustRepository = RawPeerTrustRepository(database: database);
   final mediaRepository = RawMediaRepository(database: database);
   final mediaApi = MediaApi(client: authRepository.client);
   final mediaCrypto = MediaCryptoService();
-  final profileRepository = RawProfileRepository(client: authRepository.client);
+  final profileRepository = RawProfileRepository(rawly: authRepository.rawly);
   final ratchet = RatchetService(
     repository: RawRatchetRepository(database: database),
   );

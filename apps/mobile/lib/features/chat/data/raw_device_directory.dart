@@ -1,16 +1,18 @@
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/rawly/rawly_gateway.dart';
+
 import 'package:sayin/features/chat/domain/device_directory.dart';
 
 /// Rawly-backed public device lookup for accepted contacts.
 class RawDeviceDirectory implements DeviceDirectory {
-  RawDeviceDirectory({required this.client});
+  RawDeviceDirectory({required this.rawly});
 
-  final RawLibClient client;
+  final RawlyGateway rawly;
 
   @override
   Future<List<PublicDevice>> devicesFor(String userId) async {
-    final result = await client.rawly.callTarget(
+    final result = await rawly.callTarget(
       'Device:public',
       input: <String, dynamic>{'userId': userId},
     );

@@ -38,6 +38,11 @@ class ContactsStore extends RawStore {
 
   Future<List<Contact>> searchUsers(String query) async {
     final result = await search.runWith((_) => repository.search(query));
+    if (result.hasError) {
+      final error = result.errorOrNull;
+      if (error is Exception) throw error;
+      throw StateError('Search failed');
+    }
     return result.dataOrNull ?? const <Contact>[];
   }
 
