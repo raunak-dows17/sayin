@@ -106,19 +106,46 @@ class _AddContactPageState extends State<AddContactPage> {
               for (final contact in results)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: theme.colorScheme.secondaryContainer,
-                      child: Icon(
-                        Icons.person_outline_rounded,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                    title: Text(contact.label),
-                    subtitle: Text('@${contact.username}'),
-                    trailing: FilledButton(
-                      onPressed: () => unawaited(_request(store, contact)),
-                      child: const Text('Add'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: <Widget>[
+                        CircleAvatar(
+                          backgroundColor: theme.colorScheme.secondaryContainer,
+                          child: Icon(
+                            Icons.person_outline_rounded,
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                contact.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                '@${contact.username}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filled(
+                          tooltip: 'Add contact',
+                          onPressed: () => unawaited(_request(store, contact)),
+                          icon: const Icon(Icons.person_add_alt_1_rounded),
+                        ),
+                      ],
                     ),
                   ),
                 ),
