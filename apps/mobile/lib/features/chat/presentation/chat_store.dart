@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/live/live_gateway.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/crypto/envelope_service.dart';
@@ -21,6 +24,7 @@ class ChatStore extends RawStore {
     required this.safetyNumbers,
     required this.trustRepository,
     required this.auth,
+    this.live,
   });
 
   final MessageRepository repository;
@@ -31,6 +35,7 @@ class ChatStore extends RawStore {
   final SafetyNumberService safetyNumbers;
   final PeerTrustRepository trustRepository;
   final AuthStore auth;
+  final LiveGateway? live;
 
   final RawValue<List<ChatSummary>> chats = RawValue<List<ChatSummary>>(
     const <ChatSummary>[],
@@ -72,6 +77,8 @@ class ChatStore extends RawStore {
   String? _chatId;
   String? _observedFingerprint;
   bool _syncing = false;
+  StreamSubscription<String>? _liveSubscription;
+  RawSubscription? _authSubscription;
 
   String? get chatId => _chatId;
 
@@ -427,8 +434,28 @@ class ChatStore extends RawStore {
     await refreshChats();
   }
 
+  void _reset() {
+    _chatId = null;
+    _observedFingerprint = null;
+    peer.value = null;
+    chats.value = const <ChatSummary>[];
+    messages.value = const <LocalMessage>[];
+    peerTyping.value = false;
+    trust.value = null;
+    observedSafetyNumber.value = null;
+    safetyChanged.value = false;
+    error.value = null;
+    loading.value = false;
+  }
+
   @override
   void onInit() {
+    _liveSubscription = live?.signals.listen((_) {
+      unawaited(syncIncoming());
+    });
+    _authSubscription = auth.status.listen((status) {
+      if (status == AuthStatus.signedOut) _reset();
+    });
     own(chats);
     own(peer);
     own(messages);
@@ -438,5 +465,13 @@ class ChatStore extends RawStore {
     own(trust);
     own(observedSafetyNumber);
     own(safetyChanged);
+  }
+
+  @override
+  Future<void> onDispose() async {
+    _authSubscription?.cancel();
+    _authSubscription = null;
+    await _liveSubscription?.cancel();
+    _liveSubscription = null;
   }
 }

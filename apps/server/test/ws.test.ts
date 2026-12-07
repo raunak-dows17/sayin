@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { pino } from 'pino';
+import { RawlyNotificationHub } from 'raw_lib/rawly';
 import { createRawlyWebSocketClient, createRawlyWebSocketServer } from 'raw_lib/rawly/ws';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -17,6 +18,7 @@ describe('raw_lib WebSocket subpath', () => {
 
   it('serves a query over the built ws export', async () => {
     const rawly = createM0Rawly();
+    const notifications = new RawlyNotificationHub();
     const app = createApp({
       rawly,
       config: testConfig(),
@@ -27,6 +29,7 @@ describe('raw_lib WebSocket subpath', () => {
       rawly,
       server,
       path: '/rawly/ws',
+      notifications,
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     close = async () => {
@@ -44,6 +47,19 @@ describe('raw_lib WebSocket subpath', () => {
       expect(snapshot.results['System:ping']).toMatchObject({
         ok: true,
         data: { ok: true, service: 'sayin-server' },
+      });
+
+      const subscription = client.subscribeNotifications(['user:test']);
+      const events = subscription[Symbol.asyncIterator]();
+      await notifications.publish({
+        channel: 'user:test',
+        type: 'message',
+        data: { envelopeId: 'envelope-1' },
+      });
+      const event = await events.next();
+      expect(event.value?.data).toMatchObject({
+        type: 'message',
+        data: { envelopeId: 'envelope-1' },
       });
     } finally {
       await client.close();

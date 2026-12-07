@@ -29,6 +29,8 @@ class RawAuthRepository implements AuthRepository {
   @override
   String? get accessToken => _session.state.accessToken;
 
+  String? get userId => _session.state.user?.id;
+
   @override
   Future<Account?> restore() async {
     await _session.restore();

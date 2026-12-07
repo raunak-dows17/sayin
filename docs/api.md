@@ -92,6 +92,11 @@ each envelope, then calls `Relay:ack`. The frozen wire vector is
 - SSE: `GET /api/rawly/stream?intents=<url-encoded JSON>` or `?channels=...`
 - The WebSocket speaks the raw_lib wire protocol: `hello`, `query`,
   `subscribe`, `unsubscribe`, `ack`, `ping`, `pong`.
+- Notifications: subscribe to `channels: ["user:<userId>"]` after `hello`.
+  The server publishes `message`, `receipt`, and `typing` events only for
+  the authenticated user's channel. Event payloads are hints; clients still
+  fetch envelopes and receipts through `Relay:pending` / `Relay:receipts`.
+- SSE accepts the same channel subscription through `?channels=user:<userId>`.
 
 ## Errors
 

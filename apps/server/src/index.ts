@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
+import { SAYIN_CHANNELS } from '@sayin/contracts';
 import { pino } from 'pino';
+import { RawlyNotificationHub } from 'raw_lib/rawly';
 import { createRawlyWebSocketServer } from 'raw_lib/rawly/ws';
 
 import { loadConfig } from './config/env.js';
@@ -19,19 +21,33 @@ const redis = createRedis(config.redisUrl);
 await redis.connect();
 await redis.ping();
 const auth = createSayinAuth(database, config.authSecret);
+const notifications = new RawlyNotificationHub({
+  authorize: (channel, context) =>
+    !context || (context.user != null && channel === SAYIN_CHANNELS.user(context.user.id)),
+});
 const rawly = createSayinRawly({
   database,
   auth,
   presence: new RedisPresenceService(redis),
   relay: new RedisRelayQueue(redis),
   typing: new RedisTypingService(redis),
+  notifications,
 });
-const app = createApp({ rawly, auth, database, redis, config, logger });
+const app = createApp({
+  rawly,
+  auth,
+  database,
+  redis,
+  config,
+  logger,
+  notifications,
+});
 const server = createServer(app);
 const websocket = await createRawlyWebSocketServer({
   rawly,
   server,
   path: '/rawly/ws',
+  notifications,
   ...(config.corsOrigins.length > 0 ? { origins: config.corsOrigins } : {}),
 });
 

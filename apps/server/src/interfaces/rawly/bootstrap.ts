@@ -1,7 +1,7 @@
-import { RAWLY_TARGETS } from '@sayin/contracts';
+import { RAWLY_TARGETS, SAYIN_CHANNELS } from '@sayin/contracts';
 import { createRawQl, MemoryAdapter, RawLibError } from 'raw_lib';
 import type { Auth } from 'raw_lib/auth';
-import { createRawly } from 'raw_lib/rawly';
+import { createRawly, type RawlyNotificationHub } from 'raw_lib/rawly';
 
 import {
   acceptContact,
@@ -47,6 +47,7 @@ export type SayinRawlyOptions = {
   presencePollMs?: number;
   relay?: RelayQueue;
   typing?: TypingService;
+  notifications?: RawlyNotificationHub;
 };
 
 function requireUser(context: { user?: { id: string }; session?: { id: string } }) {
@@ -54,6 +55,24 @@ function requireUser(context: { user?: { id: string }; session?: { id: string } 
     throw new RawLibError('UNAUTHORIZED', 'Sign in to continue');
   }
   return context.user;
+}
+
+async function notify(
+  notifications: RawlyNotificationHub | undefined,
+  userId: string,
+  type: string,
+  data?: Record<string, unknown>,
+): Promise<void> {
+  if (!notifications) return;
+  try {
+    await notifications.publish({
+      channel: SAYIN_CHANNELS.user(userId),
+      type,
+      ...(data ? { data } : {}),
+    });
+  } catch {
+    // Notifications are an optimization; the queue remains the source of truth.
+  }
 }
 
 function requestDeviceId(context: {
@@ -76,6 +95,7 @@ export function createSayinRawly({
   presencePollMs = 3000,
   relay,
   typing,
+  notifications,
 }: SayinRawlyOptions) {
   const online = presence ?? new MemoryPresenceService();
   const queue = relay ?? new MemoryRelayQueue();
@@ -145,7 +165,12 @@ export function createSayinRawly({
       },
       [RAWLY_TARGETS.relaySend]: async (context, input) => {
         const user = requireUser(context);
-        return sendRelay(database, queue, user.id, requestDeviceId(context), input);
+        const result = await sendRelay(database, queue, user.id, requestDeviceId(context), input);
+        const toUserId = (input as { toUserId?: unknown } | null)?.toUserId;
+        if (typeof toUserId === 'string') {
+          await notify(notifications, toUserId, 'message');
+        }
+        return result;
       },
       [RAWLY_TARGETS.relayPending]: async (context, input) => {
         const user = requireUser(context);
@@ -157,7 +182,7 @@ export function createSayinRawly({
       },
       [RAWLY_TARGETS.relayReceipt]: async (context, input) => {
         const user = requireUser(context);
-        return sendRelayReceipt(
+        const result = await sendRelayReceipt(
           database,
           queue,
           user.id,
@@ -170,6 +195,11 @@ export function createSayinRawly({
             at?: unknown;
           } | null,
         );
+        const toUserId = (input as { toUserId?: unknown } | null)?.toUserId;
+        if (typeof toUserId === 'string') {
+          await notify(notifications, toUserId, 'receipt');
+        }
+        return result;
       },
       [RAWLY_TARGETS.relayReceipts]: async (context, input) => {
         const user = requireUser(context);
@@ -188,6 +218,10 @@ export function createSayinRawly({
         }
         await assertAcceptedContact(database, user.id, toUserId);
         await typingState.set(user.id, toUserId, record.typing);
+        await notify(notifications, toUserId, 'typing', {
+          fromUserId: user.id,
+          typing: record.typing,
+        });
         return { ok: true };
       },
       [RAWLY_TARGETS.relayTypingStatus]: async (context, input) => {

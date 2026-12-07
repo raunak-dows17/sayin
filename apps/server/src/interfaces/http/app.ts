@@ -6,7 +6,7 @@ import type { Redis } from 'ioredis';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Auth } from 'raw_lib/auth';
-import type { Rawly } from 'raw_lib/rawly';
+import type { Rawly, RawlyNotificationHub } from 'raw_lib/rawly';
 import { rawlyHandler } from 'raw_lib/rawly';
 import { createRawlySseHandler } from 'raw_lib/rawly/sse';
 import type { AppConfig } from '../../config/env.js';
@@ -21,6 +21,7 @@ export type CreateAppOptions = {
   auth?: Auth;
   database?: Database;
   redis?: Redis;
+  notifications?: RawlyNotificationHub;
 };
 
 export function createApp({
@@ -30,6 +31,7 @@ export function createApp({
   auth,
   database,
   redis,
+  notifications,
 }: CreateAppOptions): Express {
   const app = express();
 
@@ -112,7 +114,14 @@ export function createApp({
   // Mount the Web-standard raw_lib handlers before any JSON body parser so the
   // adapter can stream the original request body.
   mountFetchHandler(app, '/api/rawly', rawlyHandler({ rawly, maxBodyBytes: 1024 * 1024 }));
-  mountFetchHandler(app, '/api/rawly/stream', createRawlySseHandler({ rawly }));
+  mountFetchHandler(
+    app,
+    '/api/rawly/stream',
+    createRawlySseHandler({
+      rawly,
+      ...(notifications ? { notifications } : {}),
+    }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json({

@@ -1,4 +1,4 @@
-import { rawlyHandler } from 'raw_lib/rawly';
+import { RawlyNotificationHub, rawlyHandler } from 'raw_lib/rawly';
 import { describe, expect, it } from 'vitest';
 
 import { MemoryRelayQueue } from '../src/application/relay.js';
@@ -106,7 +106,8 @@ describe('relay', () => {
   it('queues ciphertext envelopes and acks them', async () => {
     const { database, auth } = memoryRuntime();
     const relay = new MemoryRelayQueue();
-    const rawly = createSayinRawly({ database, auth, relay });
+    const notifications = new RawlyNotificationHub();
+    const rawly = createSayinRawly({ database, auth, relay, notifications });
     const handler = rawlyHandler({ rawly });
 
     const alice = await auth.register({
@@ -155,6 +156,9 @@ describe('relay', () => {
       data: [{ deviceId: 'relay-bob-device', keyFingerprint: bobFingerprint }],
     });
 
+    const subscription = await notifications.subscribe([`user:${bob.data.user.id}`]);
+    const events = subscription.events[Symbol.asyncIterator]();
+
     const envelope = envelopeFor({
       id: 'envelope-1',
       fromUserId: alice.data.user.id,
@@ -169,6 +173,10 @@ describe('relay', () => {
         envelope,
       }),
     ).toMatchObject({ ok: true });
+
+    const notification = await events.next();
+    expect(notification.value?.data).toMatchObject({ type: 'message' });
+    await subscription.close();
 
     const pending = await call(handler, bob.data.accessToken, 'relay-bob-device', 'Relay:pending', {
       limit: 10,

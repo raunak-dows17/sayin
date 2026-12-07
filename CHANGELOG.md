@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 — realtime notifications
+
+### Added
+
+- A `RawlyNotificationHub` on the server with per-user channel authorization.
+- Message, receipt, and typing notifications published after the Redis queue or typing state is
+  updated.
+- WebSocket notification delivery alongside presence, with SSE notification support.
+- Flutter `LiveGateway` subscription to `user:<id>` notifications; it acknowledges each event and
+  exposes a typed signal stream.
+- `ChatStore` listens for signals and runs the existing pending/ack sync immediately instead of
+  waiting for the next poll.
+- Server tests for handler-published events and WebSocket notification delivery.
+
+### Changed
+
+- The five-second poll remains as an offline/reconnect fallback, not the primary path.
+
 ## 0.4.0 — M5 receipts, typing, and safety numbers
 
 ### Added

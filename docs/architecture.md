@@ -131,15 +131,17 @@ ChatStore
               └─ Redis sorted-set queue, 7-day TTL
 
 Incoming path
-  Relay:pending (HTTP poll every 5s while a chat page is visible)
-       ├─ verify sender device + key fingerprint from Device:public
-       ├─ compare against the locally trusted fingerprint
-       ├─ verify signature + chat participants
-       ├─ unwrap for this device
-       ├─ decrypt payload
-       ├─ SQLCipher row (deduped by envelope id)
-       ├─ Relay:receipt (delivered, or read when the chat is open)
-       └─ Relay:ack
+  Rawly notification (user:<id> message signal)
+    └─ ChatStore.syncIncoming
+         ├─ Relay:pending (HTTP fallback poll every 5s)
+         ├─ verify sender device + key fingerprint from Device:public
+         ├─ compare against the locally trusted fingerprint
+         ├─ verify signature + chat participants
+         ├─ unwrap for this device
+         ├─ decrypt payload
+         ├─ SQLCipher row (deduped by envelope id)
+         ├─ Relay:receipt (delivered, or read when the chat is open)
+         └─ Relay:ack
 
 Control path
   Relay:receipts  ──► update outgoing message state ──► Relay:receiptAck
@@ -154,9 +156,12 @@ and marks the contact verified.
 
 Send failures leave the envelope in the local outbox; `flushOutbox` retries
 when the conversation or chat list is opened. The queue stores ciphertext and
-routing metadata only. Polling is deliberately transport-neutral: the same
-pending/ack contract can later be driven by a WebSocket notification instead
-of a timer.
+routing metadata only. Notifications accelerate sync; the pending/ack contract
+and five-second poll remain the fallback for reconnects and older clients.
+
+Notification signals are hints, not message transport. The Redis queue and
+pending/ack remain the source of truth, so a dropped socket or notification
+cannot lose a message. A five-second poll covers reconnects and older clients.
 
 ## Persistence boundaries
 
@@ -166,7 +171,8 @@ of a timer.
 | Public device keys | Postgres | yes |
 | Encrypted private-key backup | Postgres blob | no |
 | Contacts, requests, blocks | Postgres | yes |
-| Presence | Redis, TTL | yes |
+| Presence, typing | Redis, TTL | yes |
+| Realtime notifications | in-memory hub | hint only |
 | Offline envelope queue | Redis, TTL | ciphertext only |
 | Chats, messages, unread state, contact trust | Flutter SQLCipher | no |
 | Message content | E2EE payload | no |

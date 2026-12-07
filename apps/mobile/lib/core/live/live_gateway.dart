@@ -4,23 +4,29 @@ import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/config/app_config.dart';
 
-/// Long-lived Rawly socket used for presence and, later, messages/receipts.
+/// Long-lived Rawly socket for presence and notification-driven sync.
 class LiveGateway {
-  LiveGateway({required Future<String?> Function() accessToken})
-    : _accessToken = accessToken,
-      socket = RawSocketClient(
-        config: RawSocketConfig(
-          url: AppConfig.webSocketUrl,
-          auth: () async {
-            final token = await accessToken();
-            return <String, dynamic>{
-              if (token != null && token.isNotEmpty) 'accessToken': token,
-            };
-          },
-        ),
-      );
+  LiveGateway({
+    required Future<String?> Function() accessToken,
+    required String? Function() userId,
+  }) : _accessToken = accessToken,
+       // The callback is private, but the constructor argument is public.
+       // ignore: prefer_initializing_formals
+       _userId = userId,
+       socket = RawSocketClient(
+         config: RawSocketConfig(
+           url: AppConfig.webSocketUrl,
+           auth: () async {
+             final token = await accessToken();
+             return <String, dynamic>{
+               if (token != null && token.isNotEmpty) 'accessToken': token,
+             };
+           },
+         ),
+       );
 
   final Future<String?> Function() _accessToken;
+  final String? Function() _userId;
   final RawSocketClient socket;
 
   final RawValue<Set<String>> online = RawValue<Set<String>>(
@@ -32,9 +38,16 @@ class LiveGateway {
     debugName: 'liveConnected',
   );
 
+  final StreamController<String> _signals =
+      StreamController<String>.broadcast();
+
   StreamSubscription<RawlyStreamEvent>? _presenceSubscription;
+  StreamSubscription<RawlyStreamEvent>? _notificationSubscription;
   Timer? _heartbeat;
   bool _started = false;
+
+  /// Notification types for the signed-in user: message, receipt, typing.
+  Stream<String> get signals => _signals.stream;
 
   Future<void> connect() async {
     if (_started) return;
@@ -54,6 +67,18 @@ class LiveGateway {
             online.value = ids.map((id) => id.toString()).toSet();
           }
         });
+
+    final userId = _userId();
+    if (userId != null && userId.isNotEmpty) {
+      _notificationSubscription = socket
+          .subscribeNotifications(<String>['user:$userId'])
+          .listen((event) {
+            if (!event.isNext) return;
+            final notification = notificationFromEvent(event);
+            _signals.add(notification.type);
+            unawaited(_ack(notification.id));
+          });
+    }
 
     await _heartbeatOnce();
     _heartbeat = Timer.periodic(
@@ -75,9 +100,19 @@ class LiveGateway {
     }
   }
 
+  Future<void> _ack(String id) async {
+    try {
+      await socket.ack(<String>[id]);
+    } on Object {
+      // Notifications are best-effort; the relay queue is authoritative.
+    }
+  }
+
   Future<void> disconnect() async {
     _heartbeat?.cancel();
     _heartbeat = null;
+    await _notificationSubscription?.cancel();
+    _notificationSubscription = null;
     await _presenceSubscription?.cancel();
     _presenceSubscription = null;
     connected.value = false;
@@ -88,6 +123,7 @@ class LiveGateway {
 
   Future<void> dispose() async {
     await disconnect();
+    await _signals.close();
     await socket.dispose();
   }
 }

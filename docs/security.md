@@ -55,7 +55,8 @@ header fails authentication.
 
 - TLS for every network connection.
 - Rawly HTTP for auth, request/response intents, and relay send/pending/ack.
-- Rawly WebSocket for presence today; receipts, typing, and push notifications can reuse it later.
+- Rawly WebSocket for presence and per-user message/receipt/typing notifications. Notification
+  payloads are hints; envelopes and receipts stay in the authoritative queues.
 - SSE is supported by the protocol and used as a fallback/diagnostic path.
 - The server validates envelope size, ids, sender device/key fingerprint, contact relationship, and
   that every key wrap targets an active device of the recipient. Clients dedupe stored messages by

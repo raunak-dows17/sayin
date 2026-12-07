@@ -37,7 +37,10 @@ RawScope createAppScope({
   final database = SqliteLocalDatabase(keyStore: secureKeys);
   final identity = IdentityService(keyStore: secureKeys);
   final authRepository = RawAuthRepository(deviceId: deviceId);
-  final live = LiveGateway(accessToken: () async => authRepository.accessToken);
+  final live = LiveGateway(
+    accessToken: () async => authRepository.accessToken,
+    userId: () => authRepository.userId,
+  );
   final contactRepository = RawContactRepository(client: authRepository.client);
   final messageRepository = RawMessageRepository(database: database);
   final deviceDirectory = RawDeviceDirectory(client: authRepository.client);
@@ -85,6 +88,7 @@ RawScope createAppScope({
         envelopes: scope.read<EnvelopeService>(),
         safetyNumbers: scope.read<SafetyNumberService>(),
         trustRepository: scope.read<PeerTrustRepository>(),
+        live: scope.read<LiveGateway>(),
         auth: scope.read<AuthStore>(),
       ),
     )
