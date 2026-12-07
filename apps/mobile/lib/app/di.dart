@@ -103,7 +103,6 @@ RawScope createAppScope({
       (scope) => AuthStore(
         repository: scope.read<AuthRepository>(),
         identityService: scope.read<IdentityService>(),
-        keyStore: scope.read<IdentityKeyStore>(),
         database: scope.read<LocalDatabase>(),
         deviceId: deviceId,
         platform: platform,

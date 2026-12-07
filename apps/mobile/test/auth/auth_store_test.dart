@@ -103,7 +103,6 @@ AuthStore buildStore({
   final store = AuthStore(
     repository: repository,
     identityService: IdentityService(keyStore: keyStore),
-    keyStore: keyStore,
     database: database,
     deviceId: 'device-test-0001',
     platform: 'ios',
@@ -175,31 +174,4 @@ void main() {
     expect(store.status.value, AuthStatus.authenticated);
     expect(store.databaseReady.value, isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
-
-  test('sign out wipes local keys and history', () async {
-    final repository = FakeAuthRepository()
-      ..account = const Account(
-        id: 'user-1',
-        email: 'ada@example.com',
-        username: 'ada',
-      );
-    final keyStore = MemoryIdentityKeyStore();
-    final database = MemoryLocalDatabase();
-    final store = buildStore(
-      repository: repository,
-      keyStore: keyStore,
-      database: database,
-    );
-    final identity = await IdentityService(keyStore: keyStore)
-        .create(platform: 'ios', deviceId: 'device-test-0001');
-    await keyStore.writeIdentity('{}');
-    expect(identity.deviceId, 'device-test-0001');
-
-    await store.signOut();
-
-    expect(repository.loggedOut, isTrue);
-    expect(database.wiped, isTrue);
-    expect(keyStore.values, isEmpty);
-    expect(store.status.value, AuthStatus.signedOut);
-  });
 }

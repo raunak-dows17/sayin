@@ -270,7 +270,6 @@ void main() {
     auth = AuthStore(
       repository: FakeAuthRepository(),
       identityService: identityService,
-      keyStore: keyStore,
       database: database,
       deviceId: sender.deviceId,
       platform: 'ios',

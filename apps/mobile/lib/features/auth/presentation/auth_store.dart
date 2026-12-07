@@ -7,7 +7,6 @@ import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/live/live_gateway.dart';
 import 'package:sayin/core/security/identity_service.dart';
-import 'package:sayin/core/security/secure_store.dart';
 import 'package:sayin/core/storage/local_database.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/profile/domain/profile_repository.dart';
@@ -19,7 +18,6 @@ class AuthStore extends RawStore {
   AuthStore({
     required AuthRepository repository,
     required IdentityService identityService,
-    required IdentityKeyStore keyStore,
     required LocalDatabase database,
     required String deviceId,
     required String platform,
@@ -27,14 +25,12 @@ class AuthStore extends RawStore {
     this.profileRepository,
   }) : _repository = repository,
        _identityService = identityService,
-       _keyStore = keyStore,
        _database = database,
        _deviceId = deviceId,
        _platform = platform;
 
   final AuthRepository _repository;
   final IdentityService _identityService;
-  final IdentityKeyStore _keyStore;
   final LocalDatabase _database;
   final String _deviceId;
   final String _platform;
@@ -164,21 +160,6 @@ class AuthStore extends RawStore {
     final value = result.dataOrNull;
     if (value == null) throw StateError('Registration returned no account');
     return value;
-  }
-
-  Future<void> signOut() async {
-    try {
-      await _repository.logout();
-    } on Object catch (_) {
-      // Local sign-out must always succeed.
-    }
-    await _database.close();
-    databaseReady.value = false;
-    await live?.disconnect();
-    await _database.wipe();
-    await _keyStore.clear();
-    account.value = null;
-    status.value = AuthStatus.signedOut;
   }
 
   Future<void> _loadProfile() async {

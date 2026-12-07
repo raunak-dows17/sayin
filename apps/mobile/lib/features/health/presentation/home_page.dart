@@ -161,9 +161,6 @@ class _Header extends StatelessWidget {
                 unawaited(RawNav.of(context).push('/profile'));
               } else if (value == 'security') {
                 unawaited(RawNav.of(context).push('/security'));
-              } else if (value == 'signout') {
-                unawaited(auth!.signOut());
-                unawaited(RawNav.of(context).go('/login'));
               }
             },
             itemBuilder: (context) => const <PopupMenuEntry<String>>[
@@ -175,7 +172,6 @@ class _Header extends StatelessWidget {
                 value: 'security',
                 child: Text('Privacy & security'),
               ),
-              PopupMenuItem(value: 'signout', child: Text('Sign out')),
             ],
             child: ContactAvatar(
               label: account.label,

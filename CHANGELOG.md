@@ -27,6 +27,11 @@
 - Chat and chat-list screens no longer poll; sync runs on notifications, socket reconnect, and app
   resume.
 
+### Changed
+
+- Removed the sign-out action. Chat history is device-local, so signing out could only leave stale
+  local state behind; the app now stays signed in like WhatsApp until the account is reset.
+
 ## 0.7.0 — responsive UI, discovery, notes-to-self, and ratcheting
 
 ### Added
