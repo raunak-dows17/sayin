@@ -58,8 +58,8 @@ header fails authentication.
 - Receiving a new ratchet public key performs a DH step and rotates the local
   ratchet key pair.
 - Session state is stored in SQLCipher and keyed by peer device and fingerprint.
-- This is forward-secret at the wrap layer, but not Signal-wire-compatible and
-  does not yet keep skipped message keys for out-of-order delivery.
+- This is forward-secret at the wrap layer, but not Signal-wire-compatible. A
+  bounded skipped-key cache lets delayed and out-of-order messages open safely.
 - Local storage remains encrypted. The ratchet protects messages on the wire;
   it does not make a stolen device safe.
 

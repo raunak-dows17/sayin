@@ -8,10 +8,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/ui/glass.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/media/domain/media.dart';
 import 'package:sayin/features/profile/domain/profile_repository.dart';
+import 'package:sayin/features/profile/presentation/privacy_settings_store.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -118,6 +120,7 @@ class _ProfilePageState extends State<ProfilePage> {
           email: current.email,
           username: current.username,
           displayName: updated.displayName,
+          avatarMediaId: updated.avatarMediaId,
         );
       }
       if (!mounted) return;
@@ -150,91 +153,134 @@ class _ProfilePageState extends State<ProfilePage> {
     final avatar = _picked ?? _remoteAvatar;
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: const Text('Profile & settings')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-              children: <Widget>[
-                Center(
-                  child: Stack(
-                    alignment: Alignment.bottomRight,
-                    children: <Widget>[
-                      CircleAvatar(
-                        radius: 52,
-                        backgroundColor: theme.colorScheme.secondaryContainer,
-                        backgroundImage: avatar == null
-                            ? null
-                            : MemoryImage(avatar),
-                        child: avatar == null
-                            ? Icon(
-                                Icons.person_outline_rounded,
-                                size: 44,
-                                color: theme.colorScheme.onSecondaryContainer,
-                              )
-                            : null,
-                      ),
-                      IconButton.filled(
-                        tooltip: 'Change profile photo',
-                        onPressed: _saving
-                            ? null
-                            : () => unawaited(_pickAvatar()),
-                        icon: const Icon(Icons.photo_camera_outlined, size: 20),
-                      ),
-                    ],
+      body: GlassBackdrop(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 120),
+                children: <Widget>[
+                  Center(
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: <Widget>[
+                        CircleAvatar(
+                          radius: 52,
+                          backgroundColor: theme.colorScheme.secondaryContainer,
+                          backgroundImage: avatar == null
+                              ? null
+                              : MemoryImage(avatar),
+                          child: avatar == null
+                              ? Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 44,
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                )
+                              : null,
+                        ),
+                        IconButton.filled(
+                          tooltip: 'Change profile photo',
+                          onPressed: _saving
+                              ? null
+                              : () => unawaited(_pickAvatar()),
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 20,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: _name,
-                  maxLength: 80,
-                  textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
-                    labelText: 'Display name',
-                    helperText: 'Shown to your accepted contacts.',
+                  const SizedBox(height: 24),
+                  TextField(
+                    controller: _name,
+                    maxLength: 80,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      labelText: 'Display name',
+                      helperText: 'Shown to your accepted contacts.',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.alternate_email_rounded),
-                  title: Text(account?.username ?? ''),
-                  subtitle: const Text('Username'),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.mail_outline_rounded),
-                  title: Text(account?.email ?? ''),
-                  subtitle: const Text('Email'),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Your profile photo is visible to your accepted contacts. '
-                  'Chat photos and videos remain end-to-end encrypted.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 8),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.alternate_email_rounded),
+                    title: Text(account?.username ?? ''),
+                    subtitle: const Text('Username'),
                   ),
-                ),
-                if (_error != null) ...<Widget>[
-                  const SizedBox(height: 16),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.mail_outline_rounded),
+                    title: Text(account?.email ?? ''),
+                    subtitle: const Text('Email'),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Privacy', style: theme.textTheme.titleMedium),
+                  RawBuilder(
+                    builder: (context) {
+                      final privacy = RawScopeProvider.of(context)
+                          .read<PrivacySettingsStore>();
+                      final value = privacy.settings.value;
+                      return Column(
+                        children: <Widget>[
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            value: value.readReceipts,
+                            onChanged: (next) =>
+                                unawaited(privacy.setReadReceipts(next)),
+                            secondary: const Icon(Icons.done_all_rounded),
+                            title: const Text('Read receipts'),
+                            subtitle: const Text(
+                              'Let contacts know when you have read '
+                              'their messages.',
+                            ),
+                          ),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            value: value.shareLastSeen,
+                            onChanged: (next) =>
+                                unawaited(privacy.setShareLastSeen(next)),
+                            secondary: const Icon(Icons.visibility_outlined),
+                            title: const Text('Last seen & online'),
+                            subtitle: const Text(
+                              'Share when you are online. Turning this off '
+                              'also hides your last seen time.',
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   Text(
-                    _error!,
-                    style: TextStyle(color: theme.colorScheme.error),
+                    'Your profile photo is visible to your accepted contacts. '
+                    'Chat photos and videos remain end-to-end encrypted.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (_error != null) ...<Widget>[
+                    const SizedBox(height: 16),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _saving ? null : () => unawaited(_save()),
+                    child: _saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Save profile'),
                   ),
                 ],
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _saving ? null : () => unawaited(_save()),
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Save profile'),
-                ),
-              ],
-            ),
+              ),
+      ),
     );
   }
 }

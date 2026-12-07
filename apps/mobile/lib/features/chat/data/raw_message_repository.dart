@@ -145,6 +145,40 @@ class RawMessageRepository implements MessageRepository {
   }
 
   @override
+  Future<void> deleteMessage(String id) async {
+    final messages = await _messages;
+    final chats = await _chats;
+    final existing = await messages.get(id);
+    if (existing == null) return;
+    final chatId = existing.value.chatId;
+    await messages.delete(id);
+    final remaining = await messages.query(
+      RawQuery(
+        where: RawWhere.eq('chatId', chatId),
+        orderBy: <RawOrder>[RawOrder.desc('sentAt')],
+        limit: 1,
+      ),
+    );
+    final chat = await chats.get(chatId);
+    if (remaining.isEmpty) {
+      await chats.delete(chatId);
+      return;
+    }
+    if (chat == null) return;
+    final latest = remaining.first.value;
+    await chats.put(
+      chatId,
+      ChatSummary(
+        chatId: chatId,
+        peerUserId: chat.value.peerUserId,
+        lastBody: latest.body,
+        lastAt: latest.sentAt,
+        unreadCount: chat.value.unreadCount,
+      ),
+    );
+  }
+
+  @override
   Future<void> markState(String id, MessageState state) async {
     final messages = await _messages;
     final message = await messages.get(id);

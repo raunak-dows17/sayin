@@ -8,6 +8,8 @@ void main() {
 
     await tester.pumpWidget(SayinApp(scope: scope));
     expect(find.text('SAYIN'), findsOneWidget);
-    expect(find.text('Your chats'), findsOneWidget);
+    expect(find.text('Chats'), findsWidgets);
+    expect(find.text('Contacts'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
   });
 }

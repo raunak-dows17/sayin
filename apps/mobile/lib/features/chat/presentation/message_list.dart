@@ -18,10 +18,12 @@ class ChatMessageList extends StatefulWidget {
     super.key,
     required this.messages,
     required this.theme,
+    this.onMessageLongPress,
   });
 
   final List<LocalMessage> messages;
   final ThemeData theme;
+  final ValueChanged<LocalMessage>? onMessageLongPress;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -141,6 +143,9 @@ class _ChatMessageListState extends State<ChatMessageList> {
           key: isLatest ? _latestMessageKey : ValueKey<String>(message.id),
           message: message,
           theme: widget.theme,
+          onLongPress: widget.onMessageLongPress == null
+              ? null
+              : () => widget.onMessageLongPress!(message),
         );
       },
     );
@@ -148,10 +153,16 @@ class _ChatMessageListState extends State<ChatMessageList> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({super.key, required this.message, required this.theme});
+  const _MessageBubble({
+    super.key,
+    required this.message,
+    required this.theme,
+    this.onLongPress,
+  });
 
   final LocalMessage message;
   final ThemeData theme;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -163,44 +174,66 @@ class _MessageBubble extends StatelessWidget {
         ? theme.colorScheme.onPrimary
         : theme.colorScheme.onSurface;
 
-    return Align(
-      alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 320),
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(outgoing ? 18 : 4),
-            bottomRight: Radius.circular(outgoing ? 4 : 18),
+    return GestureDetector(
+      onLongPress: onLongPress,
+      behavior: HitTestBehavior.opaque,
+      child: Align(
+        alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(outgoing ? 18 : 4),
+              bottomRight: Radius.circular(outgoing ? 4 : 18),
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            if (message.hasMedia)
-              _MessageMediaPreview(
-                mediaId: message.mediaId!,
-                foreground: foreground,
-              ),
-            if (message.body.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
-              Text(
-                message.body,
-                style: TextStyle(color: foreground, fontSize: 15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: <Widget>[
+              if (message.hasMedia)
+                _MessageMediaPreview(
+                  mediaId: message.mediaId!,
+                  foreground: foreground,
+                ),
+              if (message.body.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 6),
+                Text(
+                  message.body,
+                  style: TextStyle(color: foreground, fontSize: 15),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    _time(message.sentAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: foreground.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  if (outgoing) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: _stateLabel(message.state),
+                      child: _StateIcon(
+                        state: message.state,
+                        color: foreground,
+                        readColor: theme.brightness == Brightness.dark
+                            ? Colors.white
+                            : theme.colorScheme.secondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
-            const SizedBox(height: 4),
-            Text(
-              outgoing ? _stateLabel(message.state) : _time(message.sentAt),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: foreground.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -225,6 +258,34 @@ class _MessageBubble extends StatelessWidget {
     final local = value.toLocal();
     return '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+class _StateIcon extends StatelessWidget {
+  const _StateIcon({
+    required this.state,
+    required this.color,
+    required this.readColor,
+  });
+
+  final MessageState state;
+  final Color color;
+  final Color readColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, useReadColor) = switch (state) {
+      MessageState.pending => (Icons.schedule_rounded, false),
+      MessageState.sent => (Icons.check_rounded, false),
+      MessageState.delivered => (Icons.done_all_rounded, false),
+      MessageState.read => (Icons.done_all_rounded, true),
+      MessageState.failed => (Icons.error_outline_rounded, false),
+    };
+    return Icon(
+      icon,
+      size: 15,
+      color: useReadColor ? readColor : color.withValues(alpha: 0.75),
+    );
   }
 }
 

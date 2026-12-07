@@ -9,8 +9,11 @@ class LiveGateway {
   LiveGateway({
     required Future<String?> Function() accessToken,
     required String? Function() userId,
-  }) : _accessToken = accessToken,
-       // The callback is private, but the constructor argument is public.
+    required String? Function() deviceId,
+    bool Function()? presenceEnabled,
+  }) : _presenceEnabled = presenceEnabled ?? (() => true),
+       _accessToken = accessToken,
+       // The public parameter mirrors the private field.
        // ignore: prefer_initializing_formals
        _userId = userId,
        socket = RawSocketClient(
@@ -18,8 +21,12 @@ class LiveGateway {
            url: AppConfig.webSocketUrl,
            auth: () async {
              final token = await accessToken();
+             final device = deviceId();
              return <String, dynamic>{
                if (token != null && token.isNotEmpty) 'accessToken': token,
+               // Sessions are fingerprinted by device id. Rawly sockets have
+               // no headers, so the hello frame must carry it too.
+               if (device != null && device.isNotEmpty) 'deviceId': device,
              };
            },
          ),
@@ -35,12 +42,18 @@ class LiveGateway {
 
   final Future<String?> Function() _accessToken;
   final String? Function() _userId;
+  final bool Function() _presenceEnabled;
   final RawSocketClient socket;
 
   final RawValue<Set<String>> online = RawValue<Set<String>>(
     <String>{},
     debugName: 'onlineContacts',
   );
+  final RawValue<Map<String, DateTime>> lastSeen =
+      RawValue<Map<String, DateTime>>(
+        const <String, DateTime>{},
+        debugName: 'lastSeenContacts',
+      );
   final RawValue<bool> connected = RawValue<bool>(
     false,
     debugName: 'liveConnected',
@@ -99,6 +112,14 @@ class LiveGateway {
           if (ids is List) {
             online.value = ids.map((id) => id.toString()).toSet();
           }
+          final seen = asJson(data?['lastSeen']);
+          if (seen != null) {
+            lastSeen.value = <String, DateTime>{
+              for (final entry in seen.entries)
+                if (DateTime.tryParse(entry.value.toString()) case final at?)
+                  entry.key: at.toLocal(),
+            };
+          }
         });
 
     final userId = _userId();
@@ -122,7 +143,7 @@ class LiveGateway {
   }
 
   Future<void> _heartbeatOnce() async {
-    if (!socket.isConnected) return;
+    if (!socket.isConnected || !_presenceEnabled()) return;
     try {
       await socket.query(<Intent>[
         Intent.action(

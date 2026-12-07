@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/app/shell_page.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/auth/presentation/login_page.dart';
 import 'package:sayin/features/auth/presentation/register_page.dart';
@@ -11,7 +12,6 @@ import 'package:sayin/features/chat/presentation/chats_page.dart';
 import 'package:sayin/features/chat/presentation/safety_page.dart';
 import 'package:sayin/features/contacts/presentation/add_contact_page.dart';
 import 'package:sayin/features/contacts/presentation/contacts_page.dart';
-import 'package:sayin/features/health/presentation/home_page.dart';
 import 'package:sayin/features/profile/presentation/profile_page.dart';
 import 'package:sayin/features/security/presentation/security_page.dart';
 
@@ -31,7 +31,7 @@ RawRouter buildAppRouter(RawScope scope) {
   return RawRouter(
     guard: guard,
     routes: <RawRoute>[
-      RawRoute(path: '/', builder: (context, match) => const HomePage()),
+      RawRoute(path: '/', builder: (context, match) => const ShellPage()),
       RawRoute(path: '/login', builder: (context, match) => const LoginPage()),
       RawRoute(
         path: '/register',

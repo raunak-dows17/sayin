@@ -108,4 +108,29 @@ void main() {
     await repository.removeOutbox('m1');
     expect(await repository.outbox(), isEmpty);
   });
+
+  test('deletes a message and recomputes the chat summary', () async {
+    final base = DateTime.utc(2026, 1, 1, 12);
+    await repository.saveMessage(
+      message(id: 'm1', body: 'first', sentAt: base),
+    );
+    await repository.saveMessage(
+      message(
+        id: 'm2',
+        body: 'second',
+        sentAt: base.add(const Duration(minutes: 1)),
+      ),
+    );
+
+    await repository.deleteMessage('m2');
+    expect(
+      (await repository.messagesFor('chat-a')).map((item) => item.id),
+      <String>['m1'],
+    );
+    expect((await repository.chats()).single.lastBody, 'first');
+
+    await repository.deleteMessage('m1');
+    expect(await repository.messagesFor('chat-a'), isEmpty);
+    expect(await repository.chats(), isEmpty);
+  });
 }

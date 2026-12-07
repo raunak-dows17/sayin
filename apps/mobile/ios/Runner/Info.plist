@@ -47,6 +47,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Sayin uses the microphone to record voice messages.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a profile photo or attach a photo or video to a chat.</string>
 	<key>NSAppTransportSecurity</key>

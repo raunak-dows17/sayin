@@ -102,12 +102,12 @@ Contacts page
       └─ LiveGateway
            ├─ authenticated WebSocket hello
            ├─ Presence:set every 30s
-           └─ Presence:watch stream → online contact ids
+           └─ Presence:watch stream → online ids and last-seen timestamps
 
 Server
   ├─ connections entity: sorted user pair + pending/accepted/blocked
   ├─ Redis presence:presence:<userId> with TTL
-  └─ Presence:watch polls accepted contacts and emits deltas
+  └─ Presence:watch polls accepted contacts and emits online/last-seen deltas
 ```
 
 Contact connections are the only social graph stored server-side. Presence
@@ -186,7 +186,7 @@ Chat media receive
     ├─ download ciphertext from GET /api/media/:id
     ├─ decrypt with the key from the envelope payload
     ├─ save plaintext bytes in SQLCipher
-    └─ render image or play video
+    └─ render image, play video, or play a voice message
 
 Profile photo
   picker → upload plaintext image (kind=avatar)

@@ -25,11 +25,17 @@ Contact selfContact({
   required String userId,
   required String username,
   String? displayName,
+  String? avatarMediaId,
 }) {
   final name = (displayName?.trim().isNotEmpty ?? false)
       ? displayName!.trim()
       : username;
-  return Contact(id: userId, username: username, displayName: '$name (You)');
+  return Contact(
+    id: userId,
+    username: username,
+    displayName: '$name (You)',
+    avatarMediaId: avatarMediaId,
+  );
 }
 
 /// Accepted, pending, and blocked contact groups.

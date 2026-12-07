@@ -7,12 +7,14 @@ class Account {
     required this.email,
     required this.username,
     this.displayName,
+    this.avatarMediaId,
   });
 
   final String id;
   final String email;
   final String username;
   final String? displayName;
+  final String? avatarMediaId;
 
   String get label {
     final name = displayName?.trim();

@@ -55,8 +55,12 @@ export async function createMedia(
     if (bytes.length > MAX_CHAT_BYTES) {
       throw new RawLibError('VALIDATION_FAILED', 'Media file is too large');
     }
-    if (!mimeType.startsWith('image/') && !mimeType.startsWith('video/')) {
-      throw new RawLibError('VALIDATION_FAILED', 'Chat media must be an image or video');
+    if (
+      !mimeType.startsWith('image/') &&
+      !mimeType.startsWith('video/') &&
+      !mimeType.startsWith('audio/')
+    ) {
+      throw new RawLibError('VALIDATION_FAILED', 'Chat media must be an image, video, or audio');
     }
     const recipientUserId = input.recipientUserId;
     if (typeof recipientUserId !== 'string' || recipientUserId.length === 0) {

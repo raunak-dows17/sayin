@@ -9,9 +9,16 @@ import 'package:raw_lib/raw_lib.dart';
 /// Media type as shown in a chat bubble.
 enum MediaKind {
   image,
-  video;
+  video,
+  audio;
 
-  static MediaKind parse(Object? value) => value == 'video' ? video : image;
+  static MediaKind parse(Object? value) {
+    return switch (value) {
+      'video' => video,
+      'audio' => audio,
+      _ => image,
+    };
+  }
 }
 
 /// Encryption metadata carried inside the encrypted message payload.

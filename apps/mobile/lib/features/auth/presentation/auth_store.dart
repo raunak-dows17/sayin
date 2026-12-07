@@ -10,6 +10,7 @@ import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/core/security/secure_store.dart';
 import 'package:sayin/core/storage/local_database.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
+import 'package:sayin/features/profile/domain/profile_repository.dart';
 
 enum AuthStatus { unknown, signedOut, authenticating, authenticated, failed }
 
@@ -23,6 +24,7 @@ class AuthStore extends RawStore {
     required String deviceId,
     required String platform,
     this.live,
+    this.profileRepository,
   }) : _repository = repository,
        _identityService = identityService,
        _keyStore = keyStore,
@@ -37,6 +39,7 @@ class AuthStore extends RawStore {
   final String _deviceId;
   final String _platform;
   final LiveGateway? live;
+  final ProfileRepository? profileRepository;
 
   final RawValue<AuthStatus> status = RawValue<AuthStatus>(
     AuthStatus.unknown,
@@ -178,6 +181,26 @@ class AuthStore extends RawStore {
     status.value = AuthStatus.signedOut;
   }
 
+  Future<void> _loadProfile() async {
+    final repository = profileRepository;
+    final current = account.value;
+    if (repository == null || current == null) return;
+    try {
+      final profile = await repository.fetch();
+      final latest = account.value;
+      if (latest == null || latest.id != current.id) return;
+      account.value = Account(
+        id: latest.id,
+        email: latest.email,
+        username: latest.username,
+        displayName: profile.displayName ?? latest.displayName,
+        avatarMediaId: profile.avatarMediaId ?? latest.avatarMediaId,
+      );
+    } on Object {
+      // The signed-in shell still works without a profile fetch.
+    }
+  }
+
   Future<void> _activate(Account next, {DeviceIdentity? identity}) async {
     final current = identity ?? await _identityService.load();
     if (current == null) {
@@ -190,6 +213,7 @@ class AuthStore extends RawStore {
     databaseReady.value = true;
     account.value = next;
     status.value = AuthStatus.authenticated;
+    unawaited(_loadProfile());
     unawaited(live?.connect());
     try {
       await _repository.registerDevice(current);

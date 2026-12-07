@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
+import 'package:sayin/core/ui/glass.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
@@ -75,115 +76,128 @@ class _ContactsPageState extends State<ContactsPage> {
           ),
         ],
       ),
-      body: RawBuilder(
-        builder: (context) {
-          final snapshot = store.contacts.value;
-          final loading = store.refresh.state.value.isLoading;
-          if (loading && snapshot.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.isEmpty) {
-            return _EmptyContacts(theme: theme);
-          }
-          return RefreshIndicator(
-            onRefresh: store.refreshContacts,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: <Widget>[
-                if (snapshot.incoming.isNotEmpty) ...<Widget>[
-                  _SectionTitle('Requests', theme: theme),
-                  for (final contact in snapshot.incoming)
-                    _ContactTile(
-                      contact: contact,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          IconButton(
-                            tooltip: 'Accept',
-                            onPressed: () =>
-                                _run(() => store.accept(contact.id)),
-                            icon: const Icon(Icons.check_rounded),
-                          ),
-                          IconButton(
-                            tooltip: 'Decline',
-                            onPressed: () =>
-                                _run(() => store.decline(contact.id)),
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
+      backgroundColor: Colors.transparent,
+      body: GlassBackdrop(
+        child: RawBuilder(
+          builder: (context) {
+            final snapshot = store.contacts.value;
+            final loading = store.refresh.state.value.isLoading;
+            if (loading && snapshot.isEmpty) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.isEmpty) {
+              return _EmptyContacts(theme: theme);
+            }
+            return RefreshIndicator(
+              onRefresh: store.refreshContacts,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                children: <Widget>[
+                  if (snapshot.incoming.isNotEmpty) ...<Widget>[
+                    _SectionTitle('Requests', theme: theme),
+                    for (final contact in snapshot.incoming)
+                      _ContactTile(
+                        contact: contact,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: 'Accept',
+                              onPressed: () =>
+                                  _run(() => store.accept(contact.id)),
+                              icon: const Icon(Icons.check_rounded),
+                            ),
+                            IconButton(
+                              tooltip: 'Decline',
+                              onPressed: () =>
+                                  _run(() => store.decline(contact.id)),
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  const SizedBox(height: 18),
-                ],
-                if (account != null) ...<Widget>[
-                  _SectionTitle('You', theme: theme),
-                  _ContactTile(
-                    contact: selfContact(
-                      userId: account.id,
-                      username: account.username,
-                      displayName: account.displayName,
-                    ),
-                    subtitle: '@${account.username}',
-                    onTap: () => unawaited(
-                      _openChat(
-                        selfContact(
-                          userId: account.id,
-                          username: account.username,
-                          displayName: account.displayName,
+                    const SizedBox(height: 18),
+                  ],
+                  if (account != null) ...<Widget>[
+                    _SectionTitle('You', theme: theme),
+                    _ContactTile(
+                      contact: selfContact(
+                        userId: account.id,
+                        username: account.username,
+                        displayName: account.displayName,
+                        avatarMediaId: account.avatarMediaId,
+                      ),
+                      subtitle: '@${account.username}',
+                      onTap: () => unawaited(
+                        _openChat(
+                          selfContact(
+                            userId: account.id,
+                            username: account.username,
+                            displayName: account.displayName,
+                            avatarMediaId: account.avatarMediaId,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-                _SectionTitle('People', theme: theme),
-                if (snapshot.accepted.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      'No accepted contacts yet.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    const SizedBox(height: 18),
+                  ],
+                  _SectionTitle('People', theme: theme),
+                  if (snapshot.accepted.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'No accepted contacts yet.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                for (final contact in snapshot.accepted)
-                  _ContactTile(
-                    contact: contact,
-                    online: store.isOnline(contact.id),
-                    onTap: () => unawaited(_openChat(contact)),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'remove') {
-                          unawaited(_run(() => store.remove(contact.id)));
-                        } else {
-                          unawaited(_run(() => store.block(contact.id)));
-                        }
-                      },
-                      itemBuilder: (context) => const <PopupMenuEntry<String>>[
-                        PopupMenuItem(value: 'remove', child: Text('Remove')),
-                        PopupMenuItem(value: 'block', child: Text('Block')),
-                      ],
-                    ),
-                  ),
-                if (snapshot.outgoing.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 18),
-                  _SectionTitle('Pending', theme: theme),
-                  for (final contact in snapshot.outgoing)
+                  for (final contact in snapshot.accepted)
                     _ContactTile(
                       contact: contact,
-                      subtitle: 'Request sent',
-                      trailing: IconButton(
-                        tooltip: 'Cancel',
-                        onPressed: () => _run(() => store.decline(contact.id)),
-                        icon: const Icon(Icons.close_rounded),
+                      online: store.isOnline(contact.id),
+                      onTap: () => unawaited(_openChat(contact)),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (value) {
+                          if (value == 'remove') {
+                            unawaited(_run(() => store.remove(contact.id)));
+                          } else {
+                            unawaited(_run(() => store.block(contact.id)));
+                          }
+                        },
+                        itemBuilder: (context) =>
+                            const <PopupMenuEntry<String>>[
+                              PopupMenuItem(
+                                value: 'remove',
+                                child: Text('Remove'),
+                              ),
+                              PopupMenuItem(
+                                value: 'block',
+                                child: Text('Block'),
+                              ),
+                            ],
                       ),
                     ),
+                  if (snapshot.outgoing.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 18),
+                    _SectionTitle('Pending', theme: theme),
+                    for (final contact in snapshot.outgoing)
+                      _ContactTile(
+                        contact: contact,
+                        subtitle: 'Request sent',
+                        trailing: IconButton(
+                          tooltip: 'Cancel',
+                          onPressed: () =>
+                              _run(() => store.decline(contact.id)),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ),
+                  ],
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }

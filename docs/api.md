@@ -50,7 +50,7 @@ install and stored in secure storage.
 | `Contact:remove` | action | remove an accepted contact |
 | `Block:add` / `Block:remove` | action | block or unblock a user |
 | `Presence:set` | action | heartbeat with `ttlSeconds` |
-| `Presence:watch` | stream | online accepted contacts |
+| `Presence:watch` | stream | online accepted contacts and last-seen timestamps |
 | `Relay:send` | action | queue one opaque envelope for an accepted contact |
 | `Relay:pending` | read | fetch queued envelopes for this user |
 | `Relay:ack` | action | remove delivered envelope ids from the queue |
@@ -97,7 +97,8 @@ Media uploads are multipart requests and use the normal bearer token plus
 | POST | `/api/media` | upload one file with fields `kind` (`avatar`/`chat`), `mimeType`, and for chat `recipientUserId` |
 | GET | `/api/media/:id` | download an avatar or an authorized chat attachment |
 
-- Chat media must be encrypted by the client; the server stores opaque bytes.
+- Chat media may be an image, video, or audio file and must be encrypted by the client; the server
+  stores opaque bytes.
 - Set `MEDIA_DIR` to a persistent path. The Docker Compose stack mounts the
   `sayin-media` volume at `/data/media`.
 - Chat media is visible to the owner and the named recipient. Avatars are

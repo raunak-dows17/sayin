@@ -229,4 +229,6 @@ abstract interface class MessageRepository {
   Future<void> removeOutbox(String id);
 
   Future<void> markState(String id, MessageState state);
+
+  Future<void> deleteMessage(String id);
 }

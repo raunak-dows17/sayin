@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.8.0 — realtime hardening, glass UI, and chat controls
+
+### Added
+
+- Last-seen timestamps alongside online presence; the chat header now shows online, last seen, or
+  typing state under the contact name.
+- Contact profile sheet from the chat avatar or name, with safety-number and message actions.
+- Full-screen image viewer for chat photos and generated video thumbnails before playback.
+- Voice messages: hold-free microphone recording, encrypted upload, and inline playback.
+- Sent, delivered, and read ticks on outgoing messages.
+- Per-chat local settings with a PIN-based chat lock, mute flag, and locked-chat preview masking.
+- Long-press message actions (copy, delete for me, message info) and long-press chat settings.
+- Read-receipt and last-seen privacy switches.
+- Floating glass bottom navigation for Chats, Contacts, and You, plus glass panels across the home,
+  composer, and profile surfaces.
+- The home screen now lists every conversation; the old "See all" link and separate chat tab are
+  gone.
+- Self-chat avatars in the chat list and conversation header.
+
+### Fixed
+
+- Rawly WebSocket authentication now sends the session device id with the hello frame. Device-bound
+  sessions were rejecting the socket, so notifications and presence never arrived until the chat was
+  reopened.
+- Chat and chat-list screens no longer poll; sync runs on notifications, socket reconnect, and app
+  resume.
+
 ## 0.7.0 — responsive UI, discovery, notes-to-self, and ratcheting
 
 ### Added

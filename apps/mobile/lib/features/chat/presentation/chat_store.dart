@@ -16,6 +16,7 @@ import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/media/data/media_crypto.dart';
 import 'package:sayin/features/media/domain/media.dart';
+import 'package:sayin/features/profile/presentation/privacy_settings_store.dart';
 
 bool _sameMessages(List<LocalMessage> left, List<LocalMessage> right) {
   if (identical(left, right)) return true;
@@ -73,6 +74,7 @@ class ChatStore extends RawStore {
     required this.mediaCrypto,
     required this.auth,
     this.live,
+    this.privacy,
   });
 
   final MessageRepository repository;
@@ -87,6 +89,7 @@ class ChatStore extends RawStore {
   final MediaCryptoService mediaCrypto;
   final AuthStore auth;
   final LiveGateway? live;
+  final PrivacySettingsStore? privacy;
 
   final RawValue<List<ChatSummary>> chats = RawValue<List<ChatSummary>>(
     const <ChatSummary>[],
@@ -135,6 +138,18 @@ class ChatStore extends RawStore {
   RawSubscription? _authSubscription;
 
   String? get chatId => _chatId;
+
+  bool get peerOnline {
+    final contact = peer.value;
+    return contact != null &&
+        (live?.online.value.contains(contact.id) ?? false);
+  }
+
+  DateTime? get peerLastSeen {
+    final contact = peer.value;
+    if (contact == null) return null;
+    return live?.lastSeen.value[contact.id];
+  }
 
   Future<void> refreshChats() async {
     loading.value = true;
@@ -266,6 +281,7 @@ class ChatStore extends RawStore {
   }
 
   Future<void> _sendReadReceipts(List<LocalMessage> history) async {
+    if (privacy != null && !privacy!.settings.value.readReceipts) return;
     var changed = false;
     for (final message in history) {
       if (message.direction != MessageDirection.incoming ||
@@ -293,10 +309,11 @@ class ChatStore extends RawStore {
   Future<void> syncReceipts() async {
     final receipts = await relay.pendingReceipts();
     if (receipts.isEmpty) return;
+    final showReads = privacy?.settings.value.readReceipts ?? true;
     for (final receipt in receipts) {
       await repository.markState(
         receipt.envelopeId,
-        receipt.type == ReceiptType.read
+        receipt.type == ReceiptType.read && showReads
             ? MessageState.read
             : MessageState.delivered,
       );
@@ -310,6 +327,12 @@ class ChatStore extends RawStore {
     final chat = _chatId;
     if (chat == null) return;
     messages.value = await repository.messagesFor(chat);
+  }
+
+  Future<void> deleteMessage(LocalMessage message) async {
+    await repository.deleteMessage(message.id);
+    await reloadMessages();
+    await refreshChats();
   }
 
   /// Encrypts and stores an outgoing message, then attempts delivery.
@@ -406,6 +429,8 @@ class ChatStore extends RawStore {
 
     final kind = mimeType.startsWith('video/')
         ? MediaKind.video
+        : mimeType.startsWith('audio/')
+        ? MediaKind.audio
         : MediaKind.image;
     final encrypted = await mediaCrypto.encrypt(bytes);
     final isSelf = contact.id == userId;
@@ -554,7 +579,9 @@ class ChatStore extends RawStore {
             senderSigningPublicKey: senderDevice.signingPublicKey,
             senderAgreementPublicKey: senderDevice.agreementPublicKey,
           );
-          final readNow = _chatId == opened.chatId;
+          final readNow =
+              _chatId == opened.chatId &&
+              (privacy?.settings.value.readReceipts ?? true);
           final sentAt =
               DateTime.tryParse(opened.sentAt)?.toUtc() ??
               DateTime.now().toUtc();

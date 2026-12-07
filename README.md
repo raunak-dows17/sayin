@@ -3,10 +3,10 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M7 — ratcheted private messaging**. E2EE text, encrypted photos/videos, per-device double
-> ratchet, local SQLCipher history, the Redis ciphertext queue, receipts, typing, safety numbers,
-> realtime notifications, profile photos, and notes-to-self are in place. Background push and group
-> chats remain future work.
+> Status: **M8 — realtime chat controls**. E2EE text, encrypted photos, videos, and voice messages,
+> per-device double ratchet, local SQLCipher history, the Redis ciphertext queue, receipts, typing,
+> safety numbers, realtime notifications, presence/last seen, profile photos, notes-to-self, chat
+> locks, and privacy switches are in place. Background push and group chats remain future work.
 
 ## Why this project
 
@@ -158,7 +158,7 @@ See [`docs/security.md`](docs/security.md) for the full model and limitations, a
 | **M5** | Chat list, conversation, typing, read state, settings, safety numbers |
 | **M6** | Realtime notifications, encrypted media, profile photos, privacy UI |
 | **M7** | Double ratchet, discovery fixes, notes-to-self, responsive UI, Docker media |
-| **M8** | Push/background delivery, group chats, skipped-key cache, threat model, benchmarks |
+| **M8** | Push/background delivery, group chats, threat model, benchmarks |
 
 ## `raw_lib` notes
 

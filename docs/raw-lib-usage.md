@@ -26,7 +26,9 @@ request validation, auth sessions, and the document-store abstraction.
 | --- | --- | --- |
 | Typed HTTP + auth + refresh | `RawLibClient`, `SessionManager` | `apps/mobile/lib/features/auth/data/raw_auth_repository.dart` |
 | Rawly HTTP intents | `client.rawly` | contacts, chat relay, device directory, presence |
+| Presence + last seen | `Presence:watch` stream | `apps/mobile/lib/core/live/live_gateway.dart` |
 | Rawly WebSocket | `RawSocketClient` | `apps/mobile/lib/core/live/live_gateway.dart` |
+| Socket auth | `RawSocketConfig.auth` (`accessToken` + `deviceId`) | `apps/mobile/lib/core/live/live_gateway.dart` |
 | Notifications | `subscribeNotifications`, `notificationFromEvent` | `apps/mobile/lib/core/live/live_gateway.dart` |
 | Reactive state | `RawStore`, `RawValue`, `RawCommand`, `RawBuilder` | feature stores and pages |
 | Routing | `RawRouter`, `RawNav`, `RawScopeProvider` | `apps/mobile/lib/app/router.dart` |

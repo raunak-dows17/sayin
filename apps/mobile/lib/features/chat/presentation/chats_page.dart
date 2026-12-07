@@ -5,8 +5,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/security/chat_lock_service.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/presentation/chat_preferences_store.dart';
+import 'package:sayin/features/chat/presentation/chat_settings_sheet.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -67,6 +70,15 @@ class _ChatsPageState extends State<ChatsPage> with WidgetsBindingObserver {
   }
 
   Future<void> _open(ChatStore chats, Contact contact) async {
+    final scope = RawScopeProvider.of(context);
+    final prefs = scope.read<ChatPreferencesStore>();
+    if (prefs.forPeer(contact.id).locked) {
+      final ok = await ensureChatUnlocked(
+        context,
+        scope.read<ChatLockService>(),
+      );
+      if (!ok || !mounted) return;
+    }
     await chats.open(contact);
     if (mounted) await RawNav.of(context).push('/chat');
   }
@@ -99,6 +111,7 @@ class _ChatsPageState extends State<ChatsPage> with WidgetsBindingObserver {
                   userId: account.id,
                   username: account.username,
                   displayName: account.displayName,
+                  avatarMediaId: account.avatarMediaId,
                 );
           final summaries = chats.chats.value
               .where((summary) => summary.peerUserId != self?.id)
@@ -126,13 +139,16 @@ class _ChatsPageState extends State<ChatsPage> with WidgetsBindingObserver {
           };
           if (self != null) known[self.id] = self;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
             children: <Widget>[
               if (self != null)
                 Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
-                    leading: const ContactAvatar(label: 'N'),
+                    leading: ContactAvatar(
+                      label: self.label,
+                      mediaId: self.avatarMediaId,
+                    ),
                     title: Text(self.label),
                     subtitle: Text(
                       selfSummary?.lastBody ?? '@${self.username}',

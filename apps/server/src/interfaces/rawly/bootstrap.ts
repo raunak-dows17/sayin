@@ -345,13 +345,18 @@ export function createSayinRawly({
           const user = requireUser(context);
           const contacts = await listContacts(database, user.id);
           const contactIds = contacts.accepted.map((contact) => contact.id);
-          let previous = '';
+          let previous: string | null = null;
           while (!context.signal.aborted) {
             const ids = await online.online(contactIds);
             const signature = ids.sort().join(',');
             if (signature !== previous) {
               previous = signature;
-              yield { online: ids, at: new Date().toISOString() };
+              const seen = await online.lastSeen(contactIds);
+              yield {
+                online: ids,
+                lastSeen: seen,
+                at: new Date().toISOString(),
+              };
             }
             await sleep(presencePollMs);
           }
