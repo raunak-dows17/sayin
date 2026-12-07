@@ -76,7 +76,11 @@ header fails authentication.
 - The receiver only accepts envelopes from accepted contacts whose sender device key fingerprint
   matches the registered public device.
 - The server never writes message bodies to Postgres or logs.
-- Delivery receipts and typing events remain future ephemeral control messages.
+- Delivery/read receipts use a short-lived Redis queue and are acknowledged after the client applies
+  them. Typing indicators use a six-second Redis TTL and are never persisted.
+- Safety numbers combine both users' sorted ids and sorted device fingerprints. A changed
+  fingerprint blocks sending until the user verifies the new number; trust records live only in
+  SQLCipher.
 
 ## Metadata exposed to the server
 
@@ -93,7 +97,8 @@ Sealed sender and traffic-analysis resistance are future work.
 - DNS rebinding and hostile egress are proxy concerns.
 - Rate limiting must be configured at the proxy/server for production.
 - A malicious server can withhold, delay, or drop messages; it cannot forge content without the
-  sender key, but key substitution must be caught by safety numbers.
+  sender key. Key substitution is surfaced by safety-number changes, but users must actually compare
+  the number out of band.
 - No post-compromise security until a ratchet is added.
 - Web storage, if added later, exposes collection names, ids, timestamps, and counts.
 - Dart cannot zeroize immutable key bytes; limit key lifetime and rotate on suspicion.

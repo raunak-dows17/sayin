@@ -45,7 +45,10 @@ async function call(
               target === 'Contact:request' ||
               target === 'Contact:accept' ||
               target === 'Relay:send' ||
-              target === 'Relay:ack'
+              target === 'Relay:ack' ||
+              target === 'Relay:receipt' ||
+              target === 'Relay:receiptAck' ||
+              target === 'Relay:typing'
                 ? 'action'
                 : 'read',
             target,
@@ -183,6 +186,49 @@ describe('relay', () => {
 
     const empty = await call(handler, bob.data.accessToken, 'relay-bob-device', 'Relay:pending');
     expect(empty).toMatchObject({ ok: true, data: { envelopes: [] } });
+
+    expect(
+      await call(handler, bob.data.accessToken, 'relay-bob-device', 'Relay:receipt', {
+        toUserId: alice.data.user.id,
+        envelopeId: 'envelope-1',
+        chatId: 'chat-1',
+        type: 'delivered',
+      }),
+    ).toMatchObject({ ok: true });
+
+    const receipts = await call(
+      handler,
+      alice.data.accessToken,
+      'relay-alice-device',
+      'Relay:receipts',
+    );
+    const receipt = (receipts.data as { receipts: { id: string }[] }).receipts[0];
+    expect(receipt).toBeDefined();
+    expect(
+      await call(handler, alice.data.accessToken, 'relay-alice-device', 'Relay:receiptAck', {
+        receiptIds: [receipt?.id],
+      }),
+    ).toMatchObject({ ok: true, data: { removed: 1 } });
+
+    await call(handler, bob.data.accessToken, 'relay-bob-device', 'Relay:typing', {
+      toUserId: alice.data.user.id,
+      typing: true,
+    });
+    expect(
+      await call(handler, alice.data.accessToken, 'relay-alice-device', 'Relay:typingStatus', {
+        peerUserId: bob.data.user.id,
+      }),
+    ).toMatchObject({ ok: true, data: { typing: true } });
+
+    await call(handler, bob.data.accessToken, 'relay-bob-device', 'Relay:typing', {
+      toUserId: alice.data.user.id,
+      typing: false,
+    });
+    expect(
+      await call(handler, alice.data.accessToken, 'relay-alice-device', 'Relay:typingStatus', {
+        peerUserId: bob.data.user.id,
+      }),
+    ).toMatchObject({ ok: true, data: { typing: false } });
   });
 
   it('rejects spoofed senders and non-contacts', async () => {
@@ -210,6 +256,13 @@ describe('relay', () => {
     await call(handler, bob.data.accessToken, 'relay2-bob-device', 'Device:register', {
       ...device('relay2-bob-device', BOB_FINGERPRINT),
     });
+
+    expect(
+      await call(handler, alice.data.accessToken, 'relay2-alice-device', 'Relay:typing', {
+        toUserId: bob.data.user.id,
+        typing: true,
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
 
     const hiddenDevices = await call(
       handler,

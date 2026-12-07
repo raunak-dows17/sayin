@@ -33,7 +33,10 @@ export const RAWLY_TARGETS = {
   relayPending: 'Relay:pending',
   relayAck: 'Relay:ack',
   relayReceipt: 'Relay:receipt',
+  relayReceipts: 'Relay:receipts',
+  relayReceiptAck: 'Relay:receiptAck',
   relayTyping: 'Relay:typing',
+  relayTypingStatus: 'Relay:typingStatus',
   presenceSet: 'Presence:set',
   presenceWatch: 'Presence:watch',
 } as const;
@@ -109,11 +112,26 @@ export type RelayPendingResult = {
 };
 
 export type RelayReceipt = {
+  id: string;
   envelopeId: string;
   chatId: string;
+  fromUserId: string;
   toUserId: string;
   type: 'delivered' | 'read';
   at: string;
+};
+
+export type RelayReceiptInput = {
+  toUserId: string;
+  envelopeId: string;
+  chatId: string;
+  type: 'delivered' | 'read';
+  at?: string;
+};
+
+export type RelayTypingInput = {
+  toUserId: string;
+  typing: boolean;
 };
 
 export type ApiErrorShape = {

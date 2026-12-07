@@ -7,9 +7,11 @@ import 'package:sayin/core/storage/local_database.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/crypto/envelope_service.dart';
+import 'package:sayin/features/chat/crypto/safety_number.dart';
 import 'package:sayin/features/chat/data/raw_message_repository.dart';
 import 'package:sayin/features/chat/domain/device_directory.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
@@ -85,10 +87,20 @@ class FakeAuthRepository implements AuthRepository {
   Future<Account?> restore() async => null;
 }
 
+class FakeTrustRepository implements PeerTrustRepository {
+  final Map<String, PeerTrust> values = <String, PeerTrust>{};
+
+  @override
+  Future<PeerTrust?> get(String peerUserId) async => values[peerUserId];
+
+  @override
+  Future<void> save(PeerTrust trust) async => values[trust.peerUserId] = trust;
+}
+
 class FakeDirectory implements DeviceDirectory {
   FakeDirectory(this.device);
 
-  final PublicDevice device;
+  PublicDevice device;
 
   @override
   Future<List<PublicDevice>> devicesFor(String userId) async => <PublicDevice>[
@@ -99,8 +111,41 @@ class FakeDirectory implements DeviceDirectory {
 class FakeRelay implements RelayRepository {
   final List<Map<String, dynamic>> sent = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> queued = <Map<String, dynamic>>[];
+  final List<RelayReceipt> receipts = <RelayReceipt>[];
   final List<String> acknowledged = <String>[];
+  final List<String> acknowledgedReceipts = <String>[];
+  final List<bool> typingStates = <bool>[];
+  bool peerTyping = false;
   bool online = true;
+
+  @override
+  Future<void> ackReceipts(List<String> receiptIds) async {
+    acknowledgedReceipts.addAll(receiptIds);
+    receipts.removeWhere((receipt) => receiptIds.contains(receipt.id));
+  }
+
+  @override
+  Future<List<RelayReceipt>> pendingReceipts({int limit = 50}) async =>
+      List<RelayReceipt>.of(receipts);
+
+  @override
+  Future<void> sendReceipt({
+    required String toUserId,
+    required String envelopeId,
+    required String chatId,
+    required ReceiptType type,
+  }) async {}
+
+  @override
+  Future<void> setTyping({
+    required String toUserId,
+    required bool typing,
+  }) async {
+    typingStates.add(typing);
+  }
+
+  @override
+  Future<bool> typingStatus(String peerUserId) async => peerTyping;
 
   @override
   Future<void> ack(List<String> envelopeIds) async {
@@ -139,6 +184,8 @@ Future<ChatStore> buildStore({
     relay: relay,
     identityService: identityService,
     envelopes: EnvelopeService(),
+    safetyNumbers: SafetyNumberService(),
+    trustRepository: FakeTrustRepository(),
     auth: auth,
   );
 }
@@ -243,10 +290,99 @@ void main() {
 
     expect(store.messages.value.single.body, 'hello alice');
     expect(store.messages.value.single.direction, MessageDirection.incoming);
-    expect(store.messages.value.single.state, MessageState.delivered);
+    expect(store.messages.value.single.state, MessageState.read);
     expect(relay.acknowledged, <String>['incoming-1']);
     expect(relay.queued, isEmpty);
   });
+
+  test('applies read receipts and syncs typing state', () async {
+    final relay = FakeRelay();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    await store.send('receipt me');
+    final sent = store.messages.value.single;
+    expect(sent.state, MessageState.sent);
+
+    relay.receipts.add(
+      RelayReceipt(
+        id: 'receipt-1',
+        envelopeId: sent.id,
+        chatId: sent.chatId,
+        fromUserId: 'bob',
+        toUserId: 'alice',
+        type: ReceiptType.read,
+        at: DateTime.utc(2026, 1, 2),
+      ),
+    );
+    await store.syncReceipts();
+    expect(store.messages.value.single.state, MessageState.read);
+    expect(relay.acknowledgedReceipts, <String>['receipt-1']);
+
+    relay.peerTyping = true;
+    await store.refreshTyping();
+    expect(store.peerTyping.value, isTrue);
+
+    await store.setTyping(true);
+    await store.setTyping(false);
+    expect(relay.typingStates, <bool>[true, false]);
+  });
+
+  test(
+    'blocks sending after a key change until the contact is verified',
+    () async {
+      final relay = FakeRelay();
+      final trustRepository = FakeTrustRepository();
+      final directory = FakeDirectory(recipientDevice());
+      final store = ChatStore(
+        repository: repository,
+        directory: directory,
+        relay: relay,
+        identityService: identityService,
+        envelopes: EnvelopeService(),
+        safetyNumbers: SafetyNumberService(),
+        trustRepository: trustRepository,
+        auth: auth,
+      );
+      await store.open(const Contact(id: 'bob', username: 'bob'));
+      final originalNumber = store.observedSafetyNumber.value;
+      expect(trustRepository.values['bob']?.fingerprint, isNotNull);
+
+      final rotated = await identityService.create(
+        platform: 'android',
+        deviceId: 'recipient-v2',
+      );
+      directory.device = PublicDevice(
+        deviceId: rotated.deviceId,
+        signingPublicKey: rotated.signingPublicKey,
+        agreementPublicKey: rotated.agreementPublicKey,
+        keyFingerprint: rotated.keyFingerprint,
+      );
+
+      await expectLater(
+        store.send('after rotation'),
+        throwsA(
+          isA<RawLibException>().having(
+            (error) => error.code,
+            'code',
+            'CONFLICT',
+          ),
+        ),
+      );
+      expect(store.safetyChanged.value, isTrue);
+      expect(store.observedSafetyNumber.value, isNot(originalNumber));
+
+      await store.verifySafety();
+      expect(store.safetyChanged.value, isFalse);
+      await store.send('verified');
+      expect(relay.sent, hasLength(1));
+    },
+  );
 
   test('keeps an offline message pending and flushes the outbox', () async {
     final relay = FakeRelay()..online = false;

@@ -1,4 +1,4 @@
-import type { MessageEnvelopeV1 } from '@sayin/contracts';
+import type { MessageEnvelopeV1, RelayReceipt } from '@sayin/contracts';
 import { Redis } from 'ioredis';
 
 import type { RelayQueue } from '../application/relay.js';
@@ -48,6 +48,45 @@ export class RedisRelayQueue implements RelayQueue {
     const matched = members.filter((member) => {
       try {
         return wanted.has((JSON.parse(member) as MessageEnvelopeV1).id);
+      } catch {
+        return false;
+      }
+    });
+    if (matched.length === 0) return 0;
+    return this.redis.zrem(key, ...matched);
+  }
+
+  private receiptKey(userId: string): string {
+    return `relay:receipts:${userId}`;
+  }
+
+  async pushReceipt(userId: string, receipt: RelayReceipt): Promise<void> {
+    const key = this.receiptKey(userId);
+    await this.redis
+      .multi()
+      .zadd(key, Date.now(), JSON.stringify(receipt))
+      .expire(key, RELAY_TTL_SECONDS)
+      .exec();
+  }
+
+  async pendingReceipts(userId: string, limit: number): Promise<RelayReceipt[]> {
+    const members = await this.redis.zrange(this.receiptKey(userId), 0, limit - 1);
+    return members.flatMap((member) => {
+      try {
+        return [JSON.parse(member) as RelayReceipt];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async ackReceipts(userId: string, receiptIds: string[]): Promise<number> {
+    const key = this.receiptKey(userId);
+    const wanted = new Set(receiptIds);
+    const members = await this.redis.zrange(key, 0, -1);
+    const matched = members.filter((member) => {
+      try {
+        return wanted.has((JSON.parse(member) as RelayReceipt).id);
       } catch {
         return false;
       }

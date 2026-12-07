@@ -133,12 +133,24 @@ ChatStore
 Incoming path
   Relay:pending (HTTP poll every 5s while a chat page is visible)
        ├─ verify sender device + key fingerprint from Device:public
+       ├─ compare against the locally trusted fingerprint
        ├─ verify signature + chat participants
        ├─ unwrap for this device
        ├─ decrypt payload
        ├─ SQLCipher row (deduped by envelope id)
+       ├─ Relay:receipt (delivered, or read when the chat is open)
        └─ Relay:ack
+
+Control path
+  Relay:receipts  ──► update outgoing message state ──► Relay:receiptAck
+  Relay:typing    ──► per-recipient Redis key, 6s TTL
+  Relay:typingStatus ──► conversation header
 ```
+
+Safety numbers hash both users' sorted ids and sorted device-key fingerprints.
+The first observed fingerprint becomes the local baseline in SQLCipher. If the
+fingerprint changes, sending is blocked until the user compares the new number
+and marks the contact verified.
 
 Send failures leave the envelope in the local outbox; `flushOutbox` retries
 when the conversation or chat list is opened. The queue stores ciphertext and
@@ -156,7 +168,7 @@ of a timer.
 | Contacts, requests, blocks | Postgres | yes |
 | Presence | Redis, TTL | yes |
 | Offline envelope queue | Redis, TTL | ciphertext only |
-| Chats, messages, unread state | Flutter SQLCipher | no |
+| Chats, messages, unread state, contact trust | Flutter SQLCipher | no |
 | Message content | E2EE payload | no |
 
 ## Platform strategy

@@ -1,4 +1,4 @@
-import type { MessageEnvelopeV1 } from '@sayin/contracts';
+import type { MessageEnvelopeV1, RelayReceipt } from '@sayin/contracts';
 import { RawLibError } from 'raw_lib';
 import type { Database } from '../infrastructure/db.js';
 import { assertAcceptedContact } from './contacts.js';
@@ -11,11 +11,15 @@ export type RelayQueue = {
   push(userId: string, envelope: MessageEnvelopeV1): Promise<void>;
   pending(userId: string, limit: number): Promise<MessageEnvelopeV1[]>;
   ack(userId: string, envelopeIds: string[]): Promise<number>;
+  pushReceipt(userId: string, receipt: RelayReceipt): Promise<void>;
+  pendingReceipts(userId: string, limit: number): Promise<RelayReceipt[]>;
+  ackReceipts(userId: string, receiptIds: string[]): Promise<number>;
 };
 
 /** In-process ciphertext queue for tests and single-instance development. */
 export class MemoryRelayQueue implements RelayQueue {
   private readonly queues = new Map<string, Map<string, MessageEnvelopeV1>>();
+  private readonly receipts = new Map<string, Map<string, RelayReceipt>>();
 
   async push(userId: string, envelope: MessageEnvelopeV1): Promise<void> {
     let queue = this.queues.get(userId);
@@ -39,6 +43,29 @@ export class MemoryRelayQueue implements RelayQueue {
     }
     return removed;
   }
+
+  async pushReceipt(userId: string, receipt: RelayReceipt): Promise<void> {
+    let queue = this.receipts.get(userId);
+    if (!queue) {
+      queue = new Map();
+      this.receipts.set(userId, queue);
+    }
+    queue.set(receipt.id, receipt);
+  }
+
+  async pendingReceipts(userId: string, limit: number): Promise<RelayReceipt[]> {
+    return [...(this.receipts.get(userId)?.values() ?? [])].slice(0, limit);
+  }
+
+  async ackReceipts(userId: string, receiptIds: string[]): Promise<number> {
+    const queue = this.receipts.get(userId);
+    if (!queue) return 0;
+    let removed = 0;
+    for (const id of receiptIds) {
+      if (queue.delete(id)) removed += 1;
+    }
+    return removed;
+  }
 }
 
 type EnvelopeInput = {
@@ -51,6 +78,23 @@ function stringField(value: unknown, label: string, max = 128): string {
     throw new RawLibError('VALIDATION_FAILED', `${label} is invalid`);
   }
   return value;
+}
+
+async function assertActiveDevice(
+  database: Database,
+  userId: string,
+  deviceId: string | undefined,
+): Promise<void> {
+  if (!deviceId) {
+    throw new RawLibError('FORBIDDEN', 'A device id is required');
+  }
+  const devices = await database.db
+    .entity<{ userId: string; deviceId: string; revokedAt?: string | null }>('devices')
+    .list({ where: { userId, deviceId } });
+  const device = devices.ok ? devices.data[0] : undefined;
+  if (!device || device.revokedAt) {
+    throw new RawLibError('FORBIDDEN', 'Device is not active');
+  }
 }
 
 function assertEnvelope(value: unknown): MessageEnvelopeV1 {
@@ -182,4 +226,86 @@ export async function ackRelay(
   }
   for (const id of ids) stringField(id, 'Envelope id');
   return { removed: await queue.ack(userId, ids as string[]) };
+}
+
+function receiptType(value: unknown): 'delivered' | 'read' {
+  if (value !== 'delivered' && value !== 'read') {
+    throw new RawLibError('VALIDATION_FAILED', '`type` must be delivered or read');
+  }
+  return value;
+}
+
+/** Routes delivery/read receipts through the same contact boundary as messages. */
+export async function sendRelayReceipt(
+  database: Database,
+  queue: RelayQueue,
+  userId: string,
+  deviceId: string | undefined,
+  input: {
+    toUserId?: unknown;
+    envelopeId?: unknown;
+    chatId?: unknown;
+    type?: unknown;
+    at?: unknown;
+  } | null,
+): Promise<{ queuedAt: string }> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new RawLibError('VALIDATION_FAILED', '`input` must be an object');
+  }
+  const toUserId = stringField(input.toUserId, 'Recipient user id');
+  if (toUserId === userId) {
+    throw new RawLibError('VALIDATION_FAILED', 'You cannot receipt yourself');
+  }
+  const envelopeId = stringField(input.envelopeId, 'Envelope id');
+  const chatId = stringField(input.chatId, 'Chat id', 256);
+  const type = receiptType(input.type);
+  const at =
+    input.at === undefined
+      ? new Date().toISOString()
+      : typeof input.at === 'string' && !Number.isNaN(Date.parse(input.at))
+        ? input.at
+        : undefined;
+  if (!at) {
+    throw new RawLibError('VALIDATION_FAILED', '`at` must be an ISO timestamp');
+  }
+  await assertAcceptedContact(database, userId, toUserId);
+  await assertActiveDevice(database, userId, deviceId);
+
+  const receipt: RelayReceipt = {
+    id: `${userId}:${envelopeId}:${type}`,
+    envelopeId,
+    chatId,
+    fromUserId: userId,
+    toUserId,
+    type,
+    at,
+  };
+  await queue.pushReceipt(toUserId, receipt);
+  return { queuedAt: new Date().toISOString() };
+}
+
+export async function pendingRelayReceipts(
+  queue: RelayQueue,
+  userId: string,
+  input: { limit?: unknown } | null,
+): Promise<{ receipts: RelayReceipt[] }> {
+  const rawLimit = input?.limit;
+  const limit =
+    typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > 0
+      ? Math.min(rawLimit, MAX_BATCH)
+      : 50;
+  return { receipts: await queue.pendingReceipts(userId, limit) };
+}
+
+export async function ackRelayReceipts(
+  queue: RelayQueue,
+  userId: string,
+  input: { receiptIds?: unknown } | null,
+): Promise<{ removed: number }> {
+  const ids = input?.receiptIds;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH) {
+    throw new RawLibError('VALIDATION_FAILED', '`receiptIds` must be a non-empty array');
+  }
+  for (const id of ids) stringField(id, 'Receipt id', 512);
+  return { removed: await queue.ackReceipts(userId, ids as string[]) };
 }

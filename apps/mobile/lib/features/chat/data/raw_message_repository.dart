@@ -149,6 +149,11 @@ class RawMessageRepository implements MessageRepository {
     final messages = await _messages;
     final message = await messages.get(id);
     if (message == null) return;
+    if (state == MessageState.delivered &&
+        (message.value.state == MessageState.delivered ||
+            message.value.state == MessageState.read)) {
+      return;
+    }
     await messages.put(id, message.value.copyWith(state: state));
   }
 }

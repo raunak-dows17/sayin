@@ -19,7 +19,9 @@ class _ChatPageState extends State<ChatPage> {
   final _controller = TextEditingController();
   bool _started = false;
   bool _sending = false;
+  ChatStore? _chats;
   Timer? _syncTimer;
+  Timer? _typingDebounce;
 
   @override
   void didChangeDependencies() {
@@ -27,6 +29,7 @@ class _ChatPageState extends State<ChatPage> {
     if (_started) return;
     _started = true;
     final chats = RawScopeProvider.of(context).read<ChatStore>();
+    _chats = chats;
     unawaited(_sync(chats));
     _syncTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -45,9 +48,21 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    _typingDebounce?.cancel();
     _syncTimer?.cancel();
+    if (_started) {
+      unawaited(_chats?.setTyping(false) ?? Future<void>.value());
+    }
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onTypingChanged(ChatStore chats) {
+    unawaited(chats.setTyping(true));
+    _typingDebounce?.cancel();
+    _typingDebounce = Timer(const Duration(seconds: 2), () {
+      unawaited(chats.setTyping(false));
+    });
   }
 
   Future<void> _send(ChatStore chats) async {
@@ -55,6 +70,8 @@ class _ChatPageState extends State<ChatPage> {
     if (text.isEmpty || _sending) return;
     setState(() => _sending = true);
     _controller.clear();
+    _typingDebounce?.cancel();
+    unawaited(chats.setTyping(false));
     try {
       await chats.send(text);
     } on Object catch (error) {
@@ -74,12 +91,64 @@ class _ChatPageState extends State<ChatPage> {
 
     return Scaffold(
       appBar: AppBar(
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Safety number',
+            onPressed: () => unawaited(RawNav.of(context).push('/safety')),
+            icon: const Icon(Icons.shield_outlined),
+          ),
+        ],
         title: RawBuilder(
-          builder: (context) => Text(chats.peer.value?.label ?? 'Chat'),
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(chats.peer.value?.label ?? 'Chat'),
+              if (chats.peerTyping.value)
+                Text(
+                  'typing…',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
       body: Column(
         children: <Widget>[
+          RawBuilder(
+            builder: (context) => chats.safetyChanged.value
+                ? Container(
+                    width: double.infinity,
+                    color: theme.colorScheme.errorContainer,
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 18,
+                          color: theme.colorScheme.onErrorContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            "This contact's device key changed.",
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              unawaited(RawNav.of(context).push('/safety')),
+                          child: const Text('Review'),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
           Expanded(
             child: RawBuilder(
               builder: (context) {
@@ -115,6 +184,7 @@ class _ChatPageState extends State<ChatPage> {
                       controller: _controller,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => unawaited(_send(chats)),
+                      onChanged: (_) => _onTypingChanged(chats),
                       minLines: 1,
                       maxLines: 5,
                       decoration: const InputDecoration(

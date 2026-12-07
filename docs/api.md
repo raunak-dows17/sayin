@@ -53,6 +53,11 @@ install and stored in secure storage.
 | `Relay:send` | action | queue one opaque envelope for an accepted contact |
 | `Relay:pending` | read | fetch queued envelopes for this user |
 | `Relay:ack` | action | remove delivered envelope ids from the queue |
+| `Relay:receipt` | action | queue a delivered/read receipt for a contact |
+| `Relay:receipts` | read | fetch queued receipts for this user |
+| `Relay:receiptAck` | action | remove applied receipt ids |
+| `Relay:typing` | action | set or clear typing for an accepted contact |
+| `Relay:typingStatus` | read | whether a contact is currently typing |
 
 ### Message intents
 
@@ -63,7 +68,17 @@ install and stored in secure storage.
 { "target": "Relay:pending", "kind": "read", "input": { "limit": 50 } }
 { "target": "Relay:ack", "kind": "action",
   "input": { "envelopeIds": ["<uuid>"] } }
+{ "target": "Relay:receipt", "kind": "action",
+  "input": { "toUserId": "<contact>", "envelopeId": "<uuid>",
+             "chatId": "<id>", "type": "read" } }
+{ "target": "Relay:typing", "kind": "action",
+  "input": { "toUserId": "<contact>", "typing": true } }
+{ "target": "Relay:typingStatus", "kind": "read",
+  "input": { "peerUserId": "<contact>" } }
 ```
+
+Receipts and typing are accepted only between accepted contacts. Receipts
+require an active sender device. Typing state expires after six seconds.
 
 `Relay:send` requires an accepted contact, a sender device/key fingerprint
 that matches the authenticated device, and at least one wrap for an active

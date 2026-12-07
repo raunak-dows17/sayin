@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 — M5 receipts, typing, and safety numbers
+
+### Added
+
+- Delivery and read receipts routed through a dedicated Redis queue with pending/ack.
+- Client receipt flow: delivered on store, read when the conversation is open, and automatic
+  outgoing-message state updates.
+- Server-validated typing indicators with a six-second TTL and a polling status target.
+- Debounced typing UI in the conversation header.
+- Human-comparable safety numbers derived from both users' sorted device fingerprints.
+- Local contact trust records in SQLCipher with verified timestamps.
+- Key-change detection: sending is blocked until the user reviews and verifies the new safety
+  number; the conversation shows a warning banner.
+- Safety-number page with the number, verification state, and key-change explanation.
+- Flutter tests for receipts, typing, safety-number symmetry, and key-change verification.
+- Server tests for receipt routing, typing state, and non-contact rejection.
+
 ## 0.3.0 — M3 encrypted message layer
 
 ### Added

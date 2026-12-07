@@ -23,10 +23,20 @@ import {
   registerDevice,
 } from '../../application/identity.js';
 import type { RelayQueue } from '../../application/relay.js';
-import { ackRelay, MemoryRelayQueue, pendingRelay, sendRelay } from '../../application/relay.js';
+import {
+  ackRelay,
+  ackRelayReceipts,
+  MemoryRelayQueue,
+  pendingRelay,
+  pendingRelayReceipts,
+  sendRelay,
+  sendRelayReceipt,
+} from '../../application/relay.js';
 import type { Database } from '../../infrastructure/db.js';
 import type { PresenceService } from '../../infrastructure/presence.js';
 import { MemoryPresenceService } from '../../infrastructure/presence.js';
+import type { TypingService } from '../../infrastructure/typing.js';
+import { MemoryTypingService } from '../../infrastructure/typing.js';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -36,6 +46,7 @@ export type SayinRawlyOptions = {
   presence?: PresenceService;
   presencePollMs?: number;
   relay?: RelayQueue;
+  typing?: TypingService;
 };
 
 function requireUser(context: { user?: { id: string }; session?: { id: string } }) {
@@ -64,9 +75,11 @@ export function createSayinRawly({
   presence,
   presencePollMs = 3000,
   relay,
+  typing,
 }: SayinRawlyOptions) {
   const online = presence ?? new MemoryPresenceService();
   const queue = relay ?? new MemoryRelayQueue();
+  const typingState = typing ?? new MemoryTypingService();
   return createRawly({
     db: database.db,
     auth,
@@ -141,6 +154,50 @@ export function createSayinRawly({
       [RAWLY_TARGETS.relayAck]: async (context, input) => {
         const user = requireUser(context);
         return ackRelay(queue, user.id, input as { envelopeIds?: unknown } | null);
+      },
+      [RAWLY_TARGETS.relayReceipt]: async (context, input) => {
+        const user = requireUser(context);
+        return sendRelayReceipt(
+          database,
+          queue,
+          user.id,
+          requestDeviceId(context),
+          input as {
+            toUserId?: unknown;
+            envelopeId?: unknown;
+            chatId?: unknown;
+            type?: unknown;
+            at?: unknown;
+          } | null,
+        );
+      },
+      [RAWLY_TARGETS.relayReceipts]: async (context, input) => {
+        const user = requireUser(context);
+        return pendingRelayReceipts(queue, user.id, input as { limit?: unknown } | null);
+      },
+      [RAWLY_TARGETS.relayReceiptAck]: async (context, input) => {
+        const user = requireUser(context);
+        return ackRelayReceipts(queue, user.id, input as { receiptIds?: unknown } | null);
+      },
+      [RAWLY_TARGETS.relayTyping]: async (context, input) => {
+        const user = requireUser(context);
+        const record = input as { toUserId?: unknown; typing?: unknown } | null;
+        const toUserId = record?.toUserId;
+        if (typeof toUserId !== 'string' || typeof record?.typing !== 'boolean') {
+          throw new RawLibError('VALIDATION_FAILED', '`toUserId` and `typing` are required');
+        }
+        await assertAcceptedContact(database, user.id, toUserId);
+        await typingState.set(user.id, toUserId, record.typing);
+        return { ok: true };
+      },
+      [RAWLY_TARGETS.relayTypingStatus]: async (context, input) => {
+        const user = requireUser(context);
+        const peerUserId = (input as { peerUserId?: unknown } | null)?.peerUserId;
+        if (typeof peerUserId !== 'string' || peerUserId.length === 0) {
+          throw new RawLibError('VALIDATION_FAILED', '`peerUserId` is required');
+        }
+        await assertAcceptedContact(database, user.id, peerUserId);
+        return { typing: await typingState.isTyping(user.id, peerUserId) };
       },
       [RAWLY_TARGETS.keyBackupGet]: async (context) => {
         const user = requireUser(context);
@@ -289,5 +346,6 @@ export function createM0Rawly() {
     } as unknown as Auth,
     presence: new MemoryPresenceService(),
     relay: new MemoryRelayQueue(),
+    typing: new MemoryTypingService(),
   });
 }

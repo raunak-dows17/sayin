@@ -3,9 +3,9 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M3–M4 — encrypted messaging**. Identity, contacts, presence, E2EE envelopes, a shared
-> cross-language vector, local SQLCipher history, the Redis ciphertext queue, and queued receive/ack
-> are in place. Receipts, typing, and conversation polish land in M5.
+> Status: **M5 — verified messaging**. E2EE envelopes, local SQLCipher history, the Redis ciphertext
+> queue, queued receive/ack, delivery/read receipts, typing indicators, and safety-number
+> verification are in place. Background sync, push, group chats, and ratcheting remain future work.
 
 ## Why this project
 

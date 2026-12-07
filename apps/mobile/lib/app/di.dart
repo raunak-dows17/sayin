@@ -8,11 +8,14 @@ import 'package:sayin/features/auth/data/raw_auth_repository.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/crypto/envelope_service.dart';
+import 'package:sayin/features/chat/crypto/safety_number.dart';
 import 'package:sayin/features/chat/data/raw_device_directory.dart';
 import 'package:sayin/features/chat/data/raw_message_repository.dart';
+import 'package:sayin/features/chat/data/raw_peer_trust_repository.dart';
 import 'package:sayin/features/chat/data/raw_relay_repository.dart';
 import 'package:sayin/features/chat/domain/device_directory.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/data/raw_contact_repository.dart';
@@ -39,7 +42,9 @@ RawScope createAppScope({
   final messageRepository = RawMessageRepository(database: database);
   final deviceDirectory = RawDeviceDirectory(client: authRepository.client);
   final relayRepository = RawRelayRepository(client: authRepository.client);
+  final trustRepository = RawPeerTrustRepository(database: database);
   final envelopes = EnvelopeService();
+  final safetyNumbers = SafetyNumberService();
 
   return RawScope.root()
     ..put<IdentityKeyStore>(secureKeys, dispose: false)
@@ -52,6 +57,8 @@ RawScope createAppScope({
     ..put<DeviceDirectory>(deviceDirectory, dispose: false)
     ..put<RelayRepository>(relayRepository, dispose: false)
     ..put<EnvelopeService>(envelopes, dispose: false)
+    ..put<PeerTrustRepository>(trustRepository, dispose: false)
+    ..put<SafetyNumberService>(safetyNumbers, dispose: false)
     ..putLazy<AuthStore>(
       (scope) => AuthStore(
         repository: scope.read<AuthRepository>(),
@@ -76,6 +83,8 @@ RawScope createAppScope({
         relay: scope.read<RelayRepository>(),
         identityService: scope.read<IdentityService>(),
         envelopes: scope.read<EnvelopeService>(),
+        safetyNumbers: scope.read<SafetyNumberService>(),
+        trustRepository: scope.read<PeerTrustRepository>(),
         auth: scope.read<AuthStore>(),
       ),
     )

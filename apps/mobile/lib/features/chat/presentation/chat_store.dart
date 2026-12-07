@@ -3,8 +3,10 @@ import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/crypto/envelope_service.dart';
+import 'package:sayin/features/chat/crypto/safety_number.dart';
 import 'package:sayin/features/chat/domain/device_directory.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 
@@ -16,6 +18,8 @@ class ChatStore extends RawStore {
     required this.relay,
     required this.identityService,
     required this.envelopes,
+    required this.safetyNumbers,
+    required this.trustRepository,
     required this.auth,
   });
 
@@ -24,6 +28,8 @@ class ChatStore extends RawStore {
   final RelayRepository relay;
   final IdentityService identityService;
   final EnvelopeService envelopes;
+  final SafetyNumberService safetyNumbers;
+  final PeerTrustRepository trustRepository;
   final AuthStore auth;
 
   final RawValue<List<ChatSummary>> chats = RawValue<List<ChatSummary>>(
@@ -46,8 +52,25 @@ class ChatStore extends RawStore {
     null,
     debugName: 'chatError',
   );
+  final RawValue<bool> peerTyping = RawValue<bool>(
+    false,
+    debugName: 'chatPeerTyping',
+  );
+  final RawValue<PeerTrust?> trust = RawValue<PeerTrust?>(
+    null,
+    debugName: 'chatTrust',
+  );
+  final RawValue<String?> observedSafetyNumber = RawValue<String?>(
+    null,
+    debugName: 'chatObservedSafetyNumber',
+  );
+  final RawValue<bool> safetyChanged = RawValue<bool>(
+    false,
+    debugName: 'chatSafetyChanged',
+  );
 
   String? _chatId;
+  String? _observedFingerprint;
   bool _syncing = false;
 
   String? get chatId => _chatId;
@@ -78,6 +101,9 @@ class ChatStore extends RawStore {
     try {
       messages.value = await repository.messagesFor(_chatId!);
       await repository.markChatRead(_chatId!);
+      await _sendReadReceipts(messages.value);
+      await refreshTrust();
+      await refreshTyping();
       await refreshChats();
       error.value = null;
     } on Object catch (next) {
@@ -86,6 +112,133 @@ class ChatStore extends RawStore {
     } finally {
       loading.value = false;
     }
+  }
+
+  Future<void> refreshTrust() async {
+    final contact = peer.value;
+    final userId = auth.userId;
+    if (contact == null || userId == null) return;
+    final identity = await identityService.load();
+    if (identity == null) return;
+    final devices = await directory.devicesFor(contact.id);
+    await _observeTrust(contact.id, userId, identity, devices);
+  }
+
+  Future<void> _observeTrust(
+    String peerUserId,
+    String selfUserId,
+    DeviceIdentity identity,
+    List<PublicDevice> devices,
+  ) async {
+    final fingerprint = safetyNumbers.fingerprintFor(devices);
+    final number = await safetyNumbers.compute(
+      selfUserId: selfUserId,
+      selfFingerprint: identity.keyFingerprint,
+      peerUserId: peerUserId,
+      peerDevices: devices,
+    );
+    _observedFingerprint = fingerprint;
+    observedSafetyNumber.value = number;
+
+    var stored = await trustRepository.get(peerUserId);
+    if (stored == null) {
+      stored = PeerTrust(
+        peerUserId: peerUserId,
+        fingerprint: fingerprint,
+        safetyNumber: number,
+      );
+      await trustRepository.save(stored);
+    }
+    trust.value = stored;
+    safetyChanged.value = stored.fingerprint != fingerprint;
+  }
+
+  Future<void> verifySafety() async {
+    final contact = peer.value;
+    final fingerprint = _observedFingerprint;
+    final number = observedSafetyNumber.value;
+    if (contact == null || fingerprint == null || number == null) {
+      await refreshTrust();
+    }
+    final peerUserId = contact?.id;
+    final observed = _observedFingerprint;
+    final observedNumber = observedSafetyNumber.value;
+    if (peerUserId == null || observed == null || observedNumber == null) {
+      return;
+    }
+    final verified = PeerTrust(
+      peerUserId: peerUserId,
+      fingerprint: observed,
+      safetyNumber: observedNumber,
+      verifiedAt: DateTime.now().toUtc(),
+    );
+    await trustRepository.save(verified);
+    trust.value = verified;
+    safetyChanged.value = false;
+  }
+
+  Future<void> refreshTyping() async {
+    final contact = peer.value;
+    if (contact == null) {
+      peerTyping.value = false;
+      return;
+    }
+    try {
+      peerTyping.value = await relay.typingStatus(contact.id);
+    } on Object {
+      peerTyping.value = false;
+    }
+  }
+
+  Future<void> setTyping(bool typing) async {
+    final contact = peer.value;
+    if (contact == null) return;
+    try {
+      await relay.setTyping(toUserId: contact.id, typing: typing);
+    } on Object {
+      // Typing is best-effort and expires server-side.
+    }
+  }
+
+  Future<void> _sendReadReceipts(List<LocalMessage> history) async {
+    var changed = false;
+    for (final message in history) {
+      if (message.direction != MessageDirection.incoming ||
+          message.state != MessageState.delivered) {
+        continue;
+      }
+      try {
+        await relay.sendReceipt(
+          toUserId: message.senderUserId,
+          envelopeId: message.id,
+          chatId: message.chatId,
+          type: ReceiptType.read,
+        );
+        await repository.markState(message.id, MessageState.read);
+        changed = true;
+      } on Object {
+        // Retry on the next open; the local state stays delivered.
+      }
+    }
+    if (changed) {
+      messages.value = await repository.messagesFor(_chatId!);
+    }
+  }
+
+  Future<void> syncReceipts() async {
+    final receipts = await relay.pendingReceipts();
+    if (receipts.isEmpty) return;
+    for (final receipt in receipts) {
+      await repository.markState(
+        receipt.envelopeId,
+        receipt.type == ReceiptType.read
+            ? MessageState.read
+            : MessageState.delivered,
+      );
+    }
+    await relay.ackReceipts(receipts.map((receipt) => receipt.id).toList());
+    await reloadMessages();
+    await refreshChats();
   }
 
   Future<void> reloadMessages() async {
@@ -112,6 +265,13 @@ class ChatStore extends RawStore {
       throw const RawLibException(
         code: 'NOT_FOUND',
         message: 'This contact has no active device',
+      );
+    }
+    await _observeTrust(contact.id, userId, identity, devices);
+    if (safetyChanged.value) {
+      throw const RawLibException(
+        code: 'CONFLICT',
+        message: 'Safety number changed. Verify this contact before sending.',
       );
     }
     final chat = await envelopes.chatIdFor(userId, contact.id);
@@ -179,6 +339,16 @@ class ChatStore extends RawStore {
             continue;
           }
           final devices = await directory.devicesFor(envelope.sender.userId);
+          final identity = await identityService.load();
+          if (identity == null) return;
+          if (peer.value?.id == envelope.sender.userId) {
+            await _observeTrust(
+              envelope.sender.userId,
+              userId,
+              identity,
+              devices,
+            );
+          }
           PublicDevice? senderDevice;
           for (final device in devices) {
             if (device.deviceId == envelope.sender.deviceId) {
@@ -190,14 +360,13 @@ class ChatStore extends RawStore {
               senderDevice.keyFingerprint != envelope.sender.keyFingerprint) {
             continue;
           }
-          final identity = await identityService.load();
-          if (identity == null) return;
           final opened = await envelopes.open(
             envelope: envelope,
             recipientUserId: userId,
             recipient: identity,
             senderSigningPublicKey: senderDevice.signingPublicKey,
           );
+          final readNow = _chatId == opened.chatId;
           await repository.saveMessage(
             LocalMessage(
               id: opened.id,
@@ -213,12 +382,28 @@ class ChatStore extends RawStore {
             ),
           );
           acknowledged.add(envelope.id);
+          try {
+            await relay.sendReceipt(
+              toUserId: opened.senderUserId,
+              envelopeId: opened.id,
+              chatId: opened.chatId,
+              type: readNow ? ReceiptType.read : ReceiptType.delivered,
+            );
+            if (readNow) {
+              await repository.markState(opened.id, MessageState.read);
+            }
+          } on Object {
+            // The message stays delivered; opening the chat retries the read
+            // receipt from the local outbox state.
+          }
         } on Object {
           // Leave malformed or undecryptable envelopes queued for inspection.
         }
       }
       if (acknowledged.isNotEmpty) await relay.ack(acknowledged);
       if (_chatId != null) await repository.markChatRead(_chatId!);
+      await syncReceipts();
+      await refreshTyping();
       await reloadMessages();
       await refreshChats();
     } finally {
@@ -249,5 +434,9 @@ class ChatStore extends RawStore {
     own(messages);
     own(loading);
     own(error);
+    own(peerTyping);
+    own(trust);
+    own(observedSafetyNumber);
+    own(safetyChanged);
   }
 }
