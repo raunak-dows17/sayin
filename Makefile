@@ -1,4 +1,4 @@
-.PHONY: install dev test lint format db-up db-local db-down mobile-get mobile-test
+.PHONY: install dev test lint format db-up db-local db-down docker-up mobile-get mobile-test
 
 install:
 	pnpm install
@@ -27,6 +27,9 @@ db-local:
 
 db-down:
 	docker compose down
+
+docker-up:
+	docker compose up -d --build
 
 mobile-get:
 	cd apps/mobile && flutter pub get

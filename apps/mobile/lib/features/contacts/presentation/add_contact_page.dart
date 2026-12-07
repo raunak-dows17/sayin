@@ -67,7 +67,7 @@ class _AddContactPageState extends State<AddContactPage> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
             children: <Widget>[
               Text(
-                'Find someone by username or email.',
+                'Search by name, username, or email.',
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -79,7 +79,7 @@ class _AddContactPageState extends State<AddContactPage> {
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => unawaited(_search(store)),
                 decoration: InputDecoration(
-                  labelText: 'Username or email',
+                  labelText: 'Name, username, or email',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: IconButton(
                     onPressed: busy ? null : () => unawaited(_search(store)),

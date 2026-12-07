@@ -1,6 +1,7 @@
 import { rawlyHandler } from 'raw_lib/rawly';
 import { describe, expect, it } from 'vitest';
 
+import { upsertProfile } from '../src/application/identity.js';
 import { MemoryPresenceService } from '../src/infrastructure/presence.js';
 import { createSayinRawly } from '../src/interfaces/rawly/bootstrap.js';
 import { memoryRuntime } from './helpers/runtime.js';
@@ -76,6 +77,7 @@ describe('contacts and presence', () => {
       device: device('bob-device'),
     });
     if (!alice.ok || !bob.ok) throw new Error('registration failed');
+    await upsertProfile(database, bob.data.user.id, 'Bobby Tables');
 
     const search = await call(handler, alice.data.accessToken, 'alice-device', 'User:search', {
       query: 'bob',
@@ -83,6 +85,15 @@ describe('contacts and presence', () => {
     expect(search).toMatchObject({
       ok: true,
       data: [{ id: bob.data.user.id, username: 'bob' }],
+    });
+
+    expect(
+      await call(handler, alice.data.accessToken, 'alice-device', 'User:search', {
+        query: 'BOBBY',
+      }),
+    ).toMatchObject({
+      ok: true,
+      data: [{ id: bob.data.user.id, displayName: 'Bobby Tables' }],
     });
 
     const requested = await call(

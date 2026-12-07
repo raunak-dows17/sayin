@@ -8,7 +8,11 @@ import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
+import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/contacts/domain/contact_repository.dart';
+import 'package:sayin/features/contacts/presentation/contacts_store.dart';
 import 'package:sayin/features/health/presentation/home_store.dart';
+import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 /// Home for normal users: privacy, conversations, and contacts.
 class HomePage extends StatelessWidget {
@@ -44,6 +48,8 @@ class HomePage extends StatelessWidget {
               label: const Text('How your privacy works'),
             ),
             const SizedBox(height: 26),
+            _RecentChats(auth: auth, theme: theme),
+            const SizedBox(height: 18),
             _ConnectionCard(store: store, theme: theme),
             const SizedBox(height: 18),
             const _FeatureCard(
@@ -117,30 +123,30 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'SAYIN',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                letterSpacing: 3,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'SAYIN',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 3,
+                ),
               ),
-            ),
-            Text(
-              'Private conversations',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                letterSpacing: 0.8,
+              Text(
+                'Private conversations',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  letterSpacing: 0.8,
+                ),
               ),
-            ),
-          ],
-        ),
-        const Spacer(),
-        IconButton(
-          tooltip: 'Chats',
-          onPressed: () => unawaited(RawNav.of(context).push('/chats')),
-          icon: const Icon(Icons.forum_outlined),
+            ],
+          ),
         ),
         IconButton(
           tooltip: 'Contacts',
@@ -178,6 +184,147 @@ class _Header extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _RecentChats extends StatefulWidget {
+  const _RecentChats({required this.auth, required this.theme});
+
+  final AuthStore? auth;
+  final ThemeData theme;
+
+  @override
+  State<_RecentChats> createState() => _RecentChatsState();
+}
+
+class _RecentChatsState extends State<_RecentChats> {
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final scope = RawScopeProvider.of(context);
+    if (!scope.contains<ChatStore>() || !scope.contains<ContactsStore>()) {
+      return;
+    }
+    final chats = scope.read<ChatStore>();
+    final contacts = scope.read<ContactsStore>();
+    unawaited(() async {
+      try {
+        await contacts.refreshContacts();
+        await chats.flushOutbox();
+        await chats.syncIncoming();
+      } on Object {
+        // The home screen still works offline.
+      }
+      await chats.refreshChats();
+    }());
+  }
+
+  Future<void> _open(ChatStore chats, Contact contact) async {
+    await chats.open(contact);
+    if (mounted) await RawNav.of(context).push('/chat');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = RawScopeProvider.of(context);
+    if (!scope.contains<ChatStore>() || !scope.contains<ContactsStore>()) {
+      return const SizedBox.shrink();
+    }
+    final chats = scope.read<ChatStore>();
+    final contacts = scope.read<ContactsStore>();
+    final account = widget.auth?.account.value;
+    final self = account == null
+        ? null
+        : selfContact(userId: account.id, username: account.username);
+    final theme = widget.theme;
+
+    return RawBuilder(
+      builder: (context) {
+        final known = <String, Contact>{
+          for (final contact in contacts.contacts.value.accepted)
+            contact.id: contact,
+        };
+        if (self != null) {
+          known[self.id] = self;
+        }
+        final summaries = chats.chats.value
+            .where((summary) => summary.peerUserId != self?.id)
+            .take(4)
+            .toList();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Recent chats',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(RawNav.of(context).push('/chats')),
+                  child: const Text('See all'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (self != null)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: const ContactAvatar(label: 'N'),
+                  title: Text(self.label),
+                  subtitle: const Text('Notes, links, and files for yourself'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => unawaited(_open(chats, self)),
+                ),
+              ),
+            for (final summary in summaries)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: ContactAvatar(
+                    label: known[summary.peerUserId]?.label ?? '?',
+                    mediaId: known[summary.peerUserId]?.avatarMediaId,
+                  ),
+                  title: Text(
+                    known[summary.peerUserId]?.label ?? 'Conversation',
+                  ),
+                  subtitle: Text(
+                    summary.lastBody,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => unawaited(
+                    _open(
+                      chats,
+                      known[summary.peerUserId] ??
+                          Contact(id: summary.peerUserId, username: 'unknown'),
+                    ),
+                  ),
+                ),
+              ),
+            if (summaries.isEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.forum_outlined),
+                  title: const Text('Start a conversation'),
+                  subtitle: const Text('Find someone in Contacts.'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => unawaited(RawNav.of(context).push('/contacts')),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

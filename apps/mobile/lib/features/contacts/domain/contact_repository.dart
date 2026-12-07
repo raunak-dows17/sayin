@@ -15,6 +15,11 @@ class Contact {
   String get label => displayName?.isNotEmpty == true ? displayName! : username;
 }
 
+/// A local-only "message yourself" contact, like WhatsApp's notes chat.
+Contact selfContact({required String userId, required String username}) {
+  return Contact(id: userId, username: username, displayName: 'Notes to self');
+}
+
 /// Accepted, pending, and blocked contact groups.
 class ContactSnapshot {
   const ContactSnapshot({

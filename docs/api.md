@@ -83,7 +83,7 @@ require an active sender device. Typing state expires after six seconds.
 
 `Relay:send` requires an accepted contact, a sender device/key fingerprint
 that matches the authenticated device, and at least one wrap for an active
-recipient device. `Relay:pending` is a read: the client stores and decrypts
+recipient device. Ratcheted wraps may additionally carry `n` and `pn`. `Relay:pending` is a read: the client stores and decrypts
 each envelope, then calls `Relay:ack`. The frozen wire vector is
 [`test-vectors/envelope-v1.json`](../packages/contracts/test-vectors/envelope-v1.json).
 
@@ -98,6 +98,8 @@ Media uploads are multipart requests and use the normal bearer token plus
 | GET | `/api/media/:id` | download an avatar or an authorized chat attachment |
 
 - Chat media must be encrypted by the client; the server stores opaque bytes.
+- Set `MEDIA_DIR` to a persistent path. The Docker Compose stack mounts the
+  `sayin-media` volume at `/data/media`.
 - Chat media is visible to the owner and the named recipient. Avatars are
   visible to the owner and accepted contacts.
 - Limits: 5 MB avatars, 25 MB chat media. The mobile app currently limits a

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -64,6 +65,8 @@ class _ChatsPageState extends State<ChatsPage> {
     final scope = RawScopeProvider.of(context);
     final chats = scope.read<ChatStore>();
     final contacts = scope.read<ContactsStore>();
+    final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
+    final account = auth?.account.value;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -79,11 +82,16 @@ class _ChatsPageState extends State<ChatsPage> {
       ),
       body: RawBuilder(
         builder: (context) {
-          final summaries = chats.chats.value;
-          if (chats.loading.value && summaries.isEmpty) {
+          final self = account == null
+              ? null
+              : selfContact(userId: account.id, username: account.username);
+          final summaries = chats.chats.value
+              .where((summary) => summary.peerUserId != self?.id)
+              .toList();
+          if (chats.loading.value && summaries.isEmpty && self == null) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (summaries.isEmpty) {
+          if (summaries.isEmpty && self == null) {
             return _EmptyChats(theme: theme);
           }
           final known = <String, Contact>{
@@ -94,47 +102,75 @@ class _ChatsPageState extends State<ChatsPage> {
             ])
               contact.id: contact,
           };
-          return ListView.builder(
+          if (self != null) known[self.id] = self;
+          return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            itemCount: summaries.length,
-            itemBuilder: (context, index) {
-              final summary = summaries[index];
-              final contact =
-                  known[summary.peerUserId] ??
-                  Contact(id: summary.peerUserId, username: 'unknown');
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: ContactAvatar(
-                    label: contact.label,
-                    mediaId: contact.avatarMediaId,
+            children: <Widget>[
+              if (self != null)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const ContactAvatar(label: 'N'),
+                    title: Text(self.label),
+                    subtitle: const Text(
+                      'Notes, links, and files for yourself',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => unawaited(_open(chats, self)),
                   ),
-                  title: Text(contact.label),
-                  subtitle: Text(
-                    summary.lastBody,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        _time(summary.lastAt),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (summary.unreadCount > 0) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Badge.count(count: summary.unreadCount),
-                      ],
-                    ],
-                  ),
-                  onTap: () => unawaited(_open(chats, contact)),
                 ),
-              );
-            },
+              for (final summary in summaries)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: ContactAvatar(
+                      label:
+                          (known[summary.peerUserId] ??
+                                  self ??
+                                  Contact(
+                                    id: summary.peerUserId,
+                                    username: 'unknown',
+                                  ))
+                              .label,
+                      mediaId: known[summary.peerUserId]?.avatarMediaId,
+                    ),
+                    title: Text(
+                      known[summary.peerUserId]?.label ?? 'Conversation',
+                    ),
+                    subtitle: Text(
+                      summary.lastBody,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        Text(
+                          _time(summary.lastAt),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (summary.unreadCount > 0) ...<Widget>[
+                          const SizedBox(height: 4),
+                          Badge.count(count: summary.unreadCount),
+                        ],
+                      ],
+                    ),
+                    onTap: () => unawaited(
+                      _open(
+                        chats,
+                        known[summary.peerUserId] ??
+                            Contact(
+                              id: summary.peerUserId,
+                              username: 'unknown',
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
         },
       ),

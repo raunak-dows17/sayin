@@ -335,6 +335,7 @@ void main() {
           userId: 'alice',
           deviceId: sender.deviceId,
           agreementPublicKey: sender.agreementPublicKey,
+          keyFingerprint: sender.keyFingerprint,
         ),
       ],
       plaintext: 'hello alice',
@@ -515,6 +516,7 @@ void main() {
           userId: 'alice',
           deviceId: sender.deviceId,
           agreementPublicKey: sender.agreementPublicKey,
+          keyFingerprint: sender.keyFingerprint,
         ),
       ],
       payload: <String, dynamic>{
@@ -534,6 +536,23 @@ void main() {
     expect(message.body, 'look');
     expect(mediaRepository.values['incoming-media']?.bytes, original);
     expect(relay.acknowledged, <String>['incoming-media-message']);
+  });
+
+  test('keeps a notes-to-self message local without the relay', () async {
+    final relay = FakeRelay();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'alice', username: 'alice'));
+    await store.send('remember this');
+    expect(store.messages.value.single.body, 'remember this');
+    expect(store.messages.value.single.state, MessageState.sent);
+    expect(relay.sent, isEmpty);
+    expect(await repository.outbox(), isEmpty);
   });
 
   test('keeps an offline message pending and flushes the outbox', () async {

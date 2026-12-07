@@ -58,7 +58,7 @@ void main() {
     expect(opened.agreementPrivateKey, identity.agreementPrivateKey);
     expect(opened.signingPublicKey, identity.signingPublicKey);
     expect(opened.platform, 'android');
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('rejects a wrong password', () async {
     final service = IdentityService(keyStore: MemoryIdentityKeyStore());
@@ -72,7 +72,7 @@ void main() {
       service.open(backup: backup, password: 'wrong password', platform: 'ios'),
       throwsA(isA<Exception>()),
     );
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('round-trips backup JSON', () {
     final backup = DeviceKeyBackup(

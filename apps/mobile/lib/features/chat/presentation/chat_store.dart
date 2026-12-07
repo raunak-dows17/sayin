@@ -301,6 +301,7 @@ class ChatStore extends RawStore {
             userId: contact.id,
             deviceId: device.deviceId,
             agreementPublicKey: device.agreementPublicKey,
+            keyFingerprint: device.keyFingerprint,
           ),
       ],
       plaintext: body,
@@ -359,11 +360,14 @@ class ChatStore extends RawStore {
         ? MediaKind.video
         : MediaKind.image;
     final encrypted = await mediaCrypto.encrypt(bytes);
-    final mediaId = await mediaApi.uploadChatMedia(
-      ciphertext: encrypted.ciphertext,
-      mimeType: mimeType,
-      recipientUserId: contact.id,
-    );
+    final isSelf = contact.id == userId;
+    final mediaId = isSelf
+        ? generateUuidV4()
+        : await mediaApi.uploadChatMedia(
+            ciphertext: encrypted.ciphertext,
+            mimeType: mimeType,
+            recipientUserId: contact.id,
+          );
     final attachment = MediaAttachment(
       id: mediaId,
       kind: kind,
@@ -383,6 +387,7 @@ class ChatStore extends RawStore {
             userId: contact.id,
             deviceId: device.deviceId,
             agreementPublicKey: device.agreementPublicKey,
+            keyFingerprint: device.keyFingerprint,
           ),
       ],
       payload: <String, dynamic>{
@@ -424,6 +429,15 @@ class ChatStore extends RawStore {
     required LocalMessage message,
   }) async {
     await repository.saveMessage(message);
+
+    if (contact.id == auth.userId) {
+      await repository.markState(envelope.id, MessageState.sent);
+      await reloadMessages();
+      await refreshChats();
+      error.value = null;
+      return;
+    }
+
     await repository.saveOutbox(
       PendingEnvelope(
         id: envelope.id,
@@ -490,6 +504,7 @@ class ChatStore extends RawStore {
             recipientUserId: userId,
             recipient: identity,
             senderSigningPublicKey: senderDevice.signingPublicKey,
+            senderAgreementPublicKey: senderDevice.agreementPublicKey,
           );
           final readNow = _chatId == opened.chatId;
           final sentAt =

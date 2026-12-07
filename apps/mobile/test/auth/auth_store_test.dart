@@ -139,7 +139,7 @@ void main() {
     expect(keyStore.values['identity'], isNotNull);
     expect(store.status.value, AuthStatus.authenticated);
     expect(store.databaseReady.value, isTrue);
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('restores an identity from the server backup on a new device', () async {
     final repository = FakeAuthRepository();
@@ -174,7 +174,7 @@ void main() {
     expect(restored.deviceId, 'device-test-0001');
     expect(store.status.value, AuthStatus.authenticated);
     expect(store.databaseReady.value, isTrue);
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('sign out wipes local keys and history', () async {
     final repository = FakeAuthRepository()

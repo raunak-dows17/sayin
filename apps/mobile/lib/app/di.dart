@@ -18,6 +18,8 @@ import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/chat/ratchet/ratchet_service.dart';
+import 'package:sayin/features/chat/ratchet/raw_ratchet_repository.dart';
 import 'package:sayin/features/contacts/data/raw_contact_repository.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -56,7 +58,10 @@ RawScope createAppScope({
   final mediaApi = MediaApi(client: authRepository.client);
   final mediaCrypto = MediaCryptoService();
   final profileRepository = RawProfileRepository(client: authRepository.client);
-  final envelopes = EnvelopeService();
+  final ratchet = RatchetService(
+    repository: RawRatchetRepository(database: database),
+  );
+  final envelopes = EnvelopeService(ratchet: ratchet);
   final safetyNumbers = SafetyNumberService();
 
   return RawScope.root()

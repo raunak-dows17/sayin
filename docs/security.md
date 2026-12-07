@@ -51,6 +51,18 @@ new device can restore the identity after password login.
 Recipients verify the signature before decrypting. A swapped ciphertext, wrong key, or modified
 header fails authentication.
 
+## Ratcheting
+
+- Every message advances a per-device symmetric chain and derives a fresh
+  content-key wrap key.
+- Receiving a new ratchet public key performs a DH step and rotates the local
+  ratchet key pair.
+- Session state is stored in SQLCipher and keyed by peer device and fingerprint.
+- This is forward-secret at the wrap layer, but not Signal-wire-compatible and
+  does not yet keep skipped message keys for out-of-order delivery.
+- Local storage remains encrypted. The ratchet protects messages on the wire;
+  it does not make a stolen device safe.
+
 ## Media
 
 - Chat photos and videos are encrypted on the device with a fresh AES-256-GCM key. The key, nonce,

@@ -59,6 +59,14 @@ class SecurityPage extends StatelessWidget {
                 'server never sees your words or photos in the clear.',
           ),
           const _Point(
+            icon: Icons.autorenew_rounded,
+            title: 'Fresh keys as you talk',
+            body:
+                'Every message advances a ratchet and derives a fresh key. '
+                'Old message keys are discarded, so a future key cannot open '
+                'past messages.',
+          ),
+          const _Point(
             icon: Icons.photo_library_outlined,
             title: 'Private photos and videos',
             body:

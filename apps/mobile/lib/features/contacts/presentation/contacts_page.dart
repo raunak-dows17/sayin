@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
+import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
@@ -56,7 +57,10 @@ class _ContactsPageState extends State<ContactsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final store = RawScopeProvider.of(context).read<ContactsStore>();
+    final scope = RawScopeProvider.of(context);
+    final store = scope.read<ContactsStore>();
+    final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
+    final account = auth?.account.value;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -109,6 +113,25 @@ class _ContactsPageState extends State<ContactsPage> {
                         ],
                       ),
                     ),
+                  const SizedBox(height: 18),
+                ],
+                if (account != null) ...<Widget>[
+                  _SectionTitle('You', theme: theme),
+                  _ContactTile(
+                    contact: selfContact(
+                      userId: account.id,
+                      username: account.username,
+                    ),
+                    subtitle: 'Notes, links, and files for yourself',
+                    onTap: () => unawaited(
+                      _openChat(
+                        selfContact(
+                          userId: account.id,
+                          username: account.username,
+                        ),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                 ],
                 _SectionTitle('People', theme: theme),

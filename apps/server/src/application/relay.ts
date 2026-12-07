@@ -138,6 +138,15 @@ function assertEnvelope(value: unknown): MessageEnvelopeV1 {
     stringField(record.nonce, 'Wrap nonce');
     stringField(record.ciphertext, 'Wrap ciphertext', 1024);
     stringField(record.mac, 'Wrap mac');
+    for (const counter of ['n', 'pn']) {
+      const value = record[counter];
+      if (
+        value !== undefined &&
+        (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+      ) {
+        throw new RawLibError('VALIDATION_FAILED', `Wrap ${counter} is invalid`);
+      }
+    }
   }
   return value as MessageEnvelopeV1;
 }

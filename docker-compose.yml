@@ -18,6 +18,27 @@ services:
       timeout: 3s
       retries: 10
 
+  server:
+    build: .
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://sayin:sayin@postgres:5432/sayin
+      REDIS_URL: redis://redis:6379
+      AUTH_SECRET: ${AUTH_SECRET:-sayin-docker-development-secret-change-me}
+      MEDIA_DIR: /data/media
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    ports:
+      - "3000:3000"
+    volumes:
+      - sayin-media:/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -32,3 +53,4 @@ services:
 
 volumes:
   sayin-postgres:
+  sayin-media:

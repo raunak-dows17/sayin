@@ -37,7 +37,15 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["userId", "deviceId", "ephemeralPublicKey", "nonce", "ciphertext"],
+        "required": [
+          "userId",
+          "deviceId",
+          "ephemeralPublicKey",
+          "salt",
+          "nonce",
+          "ciphertext",
+          "mac"
+        ],
         "properties": {
           "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
           "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -46,8 +54,12 @@
             "minLength": 1,
             "maxLength": 256
           },
+          "salt": { "type": "string", "minLength": 1, "maxLength": 128 },
           "nonce": { "type": "string", "minLength": 1, "maxLength": 128 },
-          "ciphertext": { "type": "string", "minLength": 1, "maxLength": 1024 }
+          "ciphertext": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "mac": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "n": { "type": "integer", "minimum": 0 },
+          "pn": { "type": "integer", "minimum": 0 }
         }
       }
     },

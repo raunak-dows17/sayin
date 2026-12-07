@@ -120,7 +120,7 @@ ChatStore
   ├─ Device:public(contact)               active recipient keys
   ├─ EnvelopeService.seal
   │    ├─ random AES-256-GCM content key
-  │    ├─ X25519 ephemeral + HKDF wrap per device
+  │    ├─ per-device double-ratchet wrap (DH + chain key)
   │    └─ Ed25519 signature over canonical JSON
   ├─ SQLCipher messages/chats/outbox      plaintext only on-device
   └─ Relay:send over Rawly
@@ -158,6 +158,10 @@ Send failures leave the envelope in the local outbox; `flushOutbox` retries
 when the conversation or chat list is opened. The queue stores ciphertext and
 routing metadata only. Notifications accelerate sync; the pending/ack contract
 and five-second poll remain the fallback for reconnects and older clients.
+
+Content-key wraps use a per-device double ratchet. The envelope still carries
+one wrap per device, so the same shape can support a future group message. The
+ratchet state lives in SQLCipher; local data at rest remains encrypted.
 
 Notification signals are hints, not message transport. The Redis queue and
 pending/ack remain the source of truth, so a dropped socket or notification
@@ -203,7 +207,7 @@ E2EE in v1, because they must be readable by every accepted contact.
 | Realtime notifications | in-memory hub | hint only |
 | Offline envelope queue | Redis, TTL | ciphertext only |
 | Chats, messages, media bytes, unread state, contact trust | Flutter SQLCipher | no |
-| Media metadata and opaque chat blobs | Postgres + `MEDIA_DIR` | ciphertext only for chat |
+| Media metadata and opaque chat blobs | Postgres + `MEDIA_DIR` / `sayin-media` Docker volume | ciphertext only for chat |
 | Profile photos | `MEDIA_DIR` | yes, access-controlled |
 | Message content | E2EE payload | no |
 

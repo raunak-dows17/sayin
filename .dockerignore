@@ -1,0 +1,13 @@
+.git
+.github
+.vscode
+.idea
+node_modules
+**/node_modules
+apps/mobile
+data
+docs
+coverage
+dist
+*.log
+.env

@@ -103,20 +103,42 @@ export async function searchUsers(
     throw new RawLibError('VALIDATION_FAILED', 'Search query must be at least 2 characters');
   }
   const users = database.db.entity<PublicUser>('users');
-  const result = await users.list({
-    where: {
-      $or: [{ username: { startsWith: term } }, { email: term }],
-    },
-    page: { limit: 20 },
-  });
+  // v1 has a small user directory. Filter in application code so search is
+  // case-insensitive and also matches display names. A dedicated normalized
+  // search table/trigram index can replace this when the directory grows.
+  const result = await users.list({ page: { limit: 1000 } });
   if (!result.ok) throw new RawLibError(result.error.code, result.error.message);
 
-  const matches = result.data.filter((user) => user.id !== currentUserId);
-  const profiles = await profilesFor(
+  const allProfiles = await profilesFor(
     database,
-    matches.map((user) => user.id),
+    result.data.map((user) => user.id),
   );
-  return matches.map((user) => snapshotEntry(user, profiles.get(user.id)));
+  const needle = term.toLowerCase();
+  const scored = result.data
+    .filter((user) => user.id !== currentUserId)
+    .flatMap((user) => {
+      const profile = allProfiles.get(user.id);
+      const username = (user.username ?? '').toLowerCase();
+      const email = (user.email ?? '').toLowerCase();
+      const displayName = (profile?.displayName ?? '').toLowerCase();
+      if (!username.includes(needle) && !email.includes(needle) && !displayName.includes(needle)) {
+        return [];
+      }
+      const score =
+        username === needle || email === needle
+          ? 0
+          : username.startsWith(needle) || displayName.startsWith(needle)
+            ? 1
+            : 2;
+      return [{ user, score }];
+    })
+    .sort((left, right) => {
+      if (left.score !== right.score) return left.score - right.score;
+      return (left.user.username ?? '').localeCompare(right.user.username ?? '');
+    })
+    .slice(0, 20);
+
+  return scored.map(({ user }) => snapshotEntry(user, allProfiles.get(user.id)));
 }
 
 async function listConnections(database: Database, userId: string): Promise<ConnectionRecord[]> {

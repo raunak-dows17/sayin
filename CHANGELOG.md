@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 — responsive UI, discovery, notes-to-self, and ratcheting
+
+### Added
+
+- Per-device double-ratchet wraps for message content keys: DH ratchet steps,
+  symmetric chain advancement, and per-device session persistence.
+- Case-insensitive user discovery across username, email, and display name.
+- Local "Notes to self" chats, including self-sent photos/videos without relay.
+- Recent chats on the home screen.
+- Docker server image and a persistent `sayin-media` volume.
+
+### Changed
+
+- Home header no longer overflows with large system fonts; the title shrinks
+  and ellipsizes while actions stay reachable.
+- The chat icon moved off the home app bar; recent chats are inline.
+- The search UI now says it searches names, usernames, and emails.
+
 ## 0.6.0 — media, profiles, and user-facing privacy
 
 ### Added

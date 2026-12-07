@@ -8,6 +8,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/security/identity_service.dart';
+import 'package:sayin/features/chat/ratchet/ratchet_service.dart';
 
 class EnvelopeSender {
   const EnvelopeSender({
@@ -67,6 +68,8 @@ class EnvelopeWrap {
     required this.nonce,
     required this.ciphertext,
     required this.mac,
+    this.ratchetN,
+    this.ratchetPn,
   });
 
   final String userId;
@@ -76,6 +79,8 @@ class EnvelopeWrap {
   final String nonce;
   final String ciphertext;
   final String mac;
+  final int? ratchetN;
+  final int? ratchetPn;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'userId': userId,
@@ -85,6 +90,8 @@ class EnvelopeWrap {
     'nonce': nonce,
     'ciphertext': ciphertext,
     'mac': mac,
+    if (ratchetN != null) 'n': ratchetN,
+    if (ratchetPn != null) 'pn': ratchetPn,
   };
 
   factory EnvelopeWrap.fromJson(Map<String, dynamic> json) => EnvelopeWrap(
@@ -95,6 +102,8 @@ class EnvelopeWrap {
     nonce: json['nonce'] as String,
     ciphertext: json['ciphertext'] as String,
     mac: json['mac'] as String,
+    ratchetN: (json['n'] as num?)?.toInt(),
+    ratchetPn: (json['pn'] as num?)?.toInt(),
   );
 }
 
@@ -104,11 +113,13 @@ class RecipientDevice {
     required this.userId,
     required this.deviceId,
     required this.agreementPublicKey,
+    required this.keyFingerprint,
   });
 
   final String userId;
   final String deviceId;
   final String agreementPublicKey;
+  final String keyFingerprint;
 }
 
 /// End-to-end encrypted message envelope.
@@ -183,9 +194,11 @@ class OpenedMessage {
 
 /// Creates and opens Sayin v1 message envelopes.
 class EnvelopeService {
-  EnvelopeService({Random? random}) : _random = random ?? Random.secure();
+  EnvelopeService({Random? random, this.ratchet})
+    : _random = random ?? Random.secure();
 
   final Random _random;
+  final RatchetService? ratchet;
 
   Future<String> chatIdFor(String firstUserId, String secondUserId) async {
     final ids = <String>[firstUserId, secondUserId]..sort();
@@ -253,6 +266,34 @@ class EnvelopeService {
           message: 'All recipient devices must belong to one user',
         );
       }
+      final service = ratchet;
+      if (service != null) {
+        final wrapped = await service.wrapContentKey(
+          identity: sender,
+          selfUserId: senderUserId,
+          peerUserId: recipient.userId,
+          peerDeviceId: recipient.deviceId,
+          peerFingerprint: recipient.keyFingerprint,
+          peerAgreementPublicKey: recipient.agreementPublicKey,
+          chatId: chatId,
+          contentKey: contentKey,
+        );
+        wraps.add(
+          EnvelopeWrap(
+            userId: recipient.userId,
+            deviceId: recipient.deviceId,
+            ephemeralPublicKey: wrapped.header.dhPublicKey,
+            salt: base64Encode(_randomBytes(16)),
+            nonce: wrapped.nonce,
+            ciphertext: wrapped.ciphertext,
+            mac: wrapped.mac,
+            ratchetN: wrapped.header.n,
+            ratchetPn: wrapped.header.pn,
+          ),
+        );
+        continue;
+      }
+
       final ephemeral = await X25519().newKeyPair();
       final ephemeralPublic = (await ephemeral.extractPublicKey()).bytes;
       final recipientPublic = SimplePublicKey(
@@ -337,12 +378,14 @@ class EnvelopeService {
     required String recipientUserId,
     required DeviceIdentity recipient,
     required String senderSigningPublicKey,
+    String? senderAgreementPublicKey,
   }) async {
     final opened = await openPayload(
       envelope: envelope,
       recipientUserId: recipientUserId,
       recipient: recipient,
       senderSigningPublicKey: senderSigningPublicKey,
+      senderAgreementPublicKey: senderAgreementPublicKey,
     );
     if (opened.payload['body'] is! String) {
       throw const RawLibException(
@@ -358,6 +401,7 @@ class EnvelopeService {
     required String recipientUserId,
     required DeviceIdentity recipient,
     required String senderSigningPublicKey,
+    String? senderAgreementPublicKey,
   }) async {
     final signingPublic = SimplePublicKey(
       base64Decode(senderSigningPublicKey),
@@ -405,31 +449,59 @@ class EnvelopeService {
       );
     }
 
-    final private = await X25519().newKeyPairFromSeed(
-      base64Decode(recipient.agreementPrivateKey),
-    );
-    final ephemeralPublic = SimplePublicKey(
-      base64Decode(wrap.ephemeralPublicKey),
-      type: KeyPairType.x25519,
-    );
-    final shared = await X25519().sharedSecretKey(
-      keyPair: private,
-      remotePublicKey: ephemeralPublic,
-    );
-    final wrapKey = await _deriveWrapKey(shared, base64Decode(wrap.salt));
     final aes = AesGcm.with256bits();
-    final contentKey = await aes.decrypt(
-      SecretBox(
-        base64Decode(wrap.ciphertext),
-        nonce: base64Decode(wrap.nonce),
-        mac: Mac(base64Decode(wrap.mac)),
-      ),
-      secretKey: SecretKey(wrapKey),
-      aad: utf8.encode(
-        'sayin-wrap-v1|${wrap.userId}|${wrap.deviceId}|'
-        '${wrap.ephemeralPublicKey}',
-      ),
-    );
+    List<int> contentKey;
+    if (wrap.ratchetN != null) {
+      final service = ratchet;
+      if (service == null || senderAgreementPublicKey == null) {
+        throw const RawLibException(
+          code: 'DECODE_ERROR',
+          message: 'Ratchet state or sender key is missing',
+        );
+      }
+      contentKey = await service.unwrapContentKey(
+        identity: recipient,
+        selfUserId: recipientUserId,
+        peerUserId: envelope.sender.userId,
+        peerDeviceId: envelope.sender.deviceId,
+        peerFingerprint: envelope.sender.keyFingerprint,
+        peerAgreementPublicKey: senderAgreementPublicKey,
+        chatId: envelope.chatId,
+        header: RatchetHeader(
+          dhPublicKey: wrap.ephemeralPublicKey,
+          n: wrap.ratchetN!,
+          pn: wrap.ratchetPn ?? 0,
+        ),
+        nonce: wrap.nonce,
+        ciphertext: wrap.ciphertext,
+        mac: wrap.mac,
+      );
+    } else {
+      final private = await X25519().newKeyPairFromSeed(
+        base64Decode(recipient.agreementPrivateKey),
+      );
+      final ephemeralPublic = SimplePublicKey(
+        base64Decode(wrap.ephemeralPublicKey),
+        type: KeyPairType.x25519,
+      );
+      final shared = await X25519().sharedSecretKey(
+        keyPair: private,
+        remotePublicKey: ephemeralPublic,
+      );
+      final wrapKey = await _deriveWrapKey(shared, base64Decode(wrap.salt));
+      contentKey = await aes.decrypt(
+        SecretBox(
+          base64Decode(wrap.ciphertext),
+          nonce: base64Decode(wrap.nonce),
+          mac: Mac(base64Decode(wrap.mac)),
+        ),
+        secretKey: SecretKey(wrapKey),
+        aad: utf8.encode(
+          'sayin-wrap-v1|${wrap.userId}|${wrap.deviceId}|'
+          '${wrap.ephemeralPublicKey}',
+        ),
+      );
+    }
     final payload = await aes.decrypt(
       SecretBox(
         base64Decode(envelope.payload.ciphertext),

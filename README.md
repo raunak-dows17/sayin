@@ -3,9 +3,10 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M6 — private messaging with media**. E2EE text, encrypted photos/videos, local SQLCipher
-> history, the Redis ciphertext queue, receipts, typing, safety numbers, realtime notifications, and
-> profile photos are in place. Background push, group chats, and ratcheting remain future work.
+> Status: **M7 — ratcheted private messaging**. E2EE text, encrypted photos/videos, per-device double
+> ratchet, local SQLCipher history, the Redis ciphertext queue, receipts, typing, safety numbers,
+> realtime notifications, profile photos, and notes-to-self are in place. Background push and group
+> chats remain future work.
 
 ## Why this project
 
@@ -80,6 +81,15 @@ sudo -u postgres ./scripts/setup-local-db.sh
 pnpm db:local
 ```
 
+To run the full stack in Docker (including the media volume):
+
+```bash
+docker compose up -d --build
+```
+
+Media blobs are stored in the named `sayin-media` volume at `/data/media`, so
+they survive container rebuilds.
+
 `make db-local` (or `pnpm db:local`) is idempotent and works on macOS, Linux, and Windows. The
 dispatcher uses bash on macOS/Linux and PowerShell on Windows. Its defaults match `.env` and Docker
 Compose; override them with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` if needed.
@@ -126,6 +136,8 @@ CI runs both stacks, plus the pub.dev publish dry run for the app skeleton.
   TTL for offline delivery.
 - Chat media is encrypted on-device before upload; the server stores opaque blobs. Profile photos are
   access-controlled to accepted contacts but are not end-to-end encrypted in v1.
+- Each message wrap advances a per-device double ratchet, so old wraps are not recoverable from
+  current chain state. See [`docs/adr/0006-double-ratchet.md`](docs/adr/0006-double-ratchet.md).
 - One active device in v1. A new device restores the identity from the encrypted backup but starts
   with empty local history.
 - Metadata is visible to the server: account identifiers, contact graph, devices, timestamps, and
@@ -145,7 +157,8 @@ See [`docs/security.md`](docs/security.md) for the full model and limitations, a
 | **M4** | Redis relay queue, pending/ack, receipts, reconnect |
 | **M5** | Chat list, conversation, typing, read state, settings, safety numbers |
 | **M6** | Realtime notifications, encrypted media, profile photos, privacy UI |
-| **M7** | Push/background delivery, group chats, ratcheting, threat model, benchmarks |
+| **M7** | Double ratchet, discovery fixes, notes-to-self, responsive UI, Docker media |
+| **M8** | Push/background delivery, group chats, skipped-key cache, threat model, benchmarks |
 
 ## `raw_lib` notes
 
