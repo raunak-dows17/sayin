@@ -12,7 +12,12 @@ class Contact {
   final String? displayName;
   final String? avatarMediaId;
 
-  String get label => displayName?.isNotEmpty == true ? displayName! : username;
+  String get label {
+    final name = displayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final handle = username.trim();
+    return handle.isNotEmpty ? handle : 'Unknown';
+  }
 }
 
 /// A local-only "message yourself" contact, like WhatsApp's notes chat.

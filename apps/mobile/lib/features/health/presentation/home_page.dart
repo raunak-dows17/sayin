@@ -94,9 +94,9 @@ class _Header extends StatelessWidget {
           onPressed: () => unawaited(RawNav.of(context).push('/contacts')),
           icon: const Icon(Icons.people_outline_rounded),
         ),
-        if (auth?.account.value != null)
+        if (auth?.account.value case final account?)
           PopupMenuButton<String>(
-            tooltip: auth!.account.value!.label,
+            tooltip: account.label,
             onSelected: (value) {
               if (value == 'profile') {
                 unawaited(RawNav.of(context).push('/profile'));
@@ -109,6 +109,10 @@ class _Header extends StatelessWidget {
             },
             itemBuilder: (context) => const <PopupMenuEntry<String>>[
               PopupMenuItem(
+                value: 'profile',
+                child: Text('Profile & settings'),
+              ),
+              PopupMenuItem(
                 value: 'security',
                 child: Text('Privacy & security'),
               ),
@@ -119,7 +123,7 @@ class _Header extends StatelessWidget {
               backgroundColor: theme.colorScheme.secondaryContainer,
               foregroundColor: theme.colorScheme.onSecondaryContainer,
               child: Text(
-                auth!.account.value!.label.characters.first.toUpperCase(),
+                account.label.characters.first.toUpperCase(),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),

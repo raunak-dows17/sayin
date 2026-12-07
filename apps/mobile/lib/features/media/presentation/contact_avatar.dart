@@ -35,7 +35,9 @@ class _ContactAvatarState extends State<ContactAvatar> {
     _started = true;
     final id = widget.mediaId;
     if (id == null || id.isEmpty) return;
-    final media = RawScopeProvider.of(context).read<MediaGateway>();
+    final scope = RawScopeProvider.of(context);
+    if (!scope.contains<MediaGateway>()) return;
+    final media = scope.read<MediaGateway>();
     unawaited(_load(media, id));
   }
 

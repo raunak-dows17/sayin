@@ -10,6 +10,8 @@
 - Local "Notes to self" chats, including self-sent photos/videos without relay.
 - Recent chats on the home screen, with the documentation-style feature cards removed.
 - Self-chat labels use the user's display name as `Name (You)` with username/last-message subtitles.
+- Name rendering now falls back safely when a display name or username is empty.
+- Profile display-name changes update the signed-in account immediately.
 - Rawly auth recovery for expired access tokens: a failed intent refreshes the session once and retries.
 - Docker server image and a persistent `sayin-media` volume.
 

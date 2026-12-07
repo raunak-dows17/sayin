@@ -14,7 +14,11 @@ class Account {
   final String username;
   final String? displayName;
 
-  String get label => displayName?.isNotEmpty == true ? displayName! : username;
+  String get label {
+    final name = displayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return username.trim().isNotEmpty ? username : 'You';
+  }
 }
 
 /// Domain port for authentication and device registration.
