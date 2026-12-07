@@ -169,8 +169,45 @@ class RatchetService {
     var sendCount = session.sendCount;
     var recvCount = session.recvCount;
     var previousChainLength = session.previousChainLength;
+    final skipped = Map<String, String>.of(session.skippedMessageKeys);
+
+    // A delayed message from an older chain is opened from the skipped-key
+    // cache instead of incorrectly performing another DH step.
+    final skippedId = _skippedId(header.dhPublicKey, header.n);
+    final cachedKey = skipped.remove(skippedId);
+    if (cachedKey != null) {
+      final clear = await _decrypt(
+        identity: identity,
+        selfUserId: selfUserId,
+        peerUserId: peerUserId,
+        chatId: chatId,
+        header: header,
+        nonce: nonce,
+        ciphertext: ciphertext,
+        mac: mac,
+        messageKey: SecretKey(base64Decode(cachedKey)),
+      );
+      await repository.save(session.copyWith(skippedMessageKeys: skipped));
+      return clear;
+    }
 
     if (header.dhPublicKey != remotePublicKey) {
+      // Keep the unused tail of the chain we are leaving so late messages can
+      // still be decrypted after the new chain starts.
+      if (recvChain != null) {
+        var oldChain = recvChain;
+        for (var index = recvCount; index < header.pn; index++) {
+          final step = await _chainStep(oldChain);
+          await _rememberSkipped(
+            skipped,
+            remotePublicKey,
+            index,
+            step.messageKey,
+          );
+          oldChain = step.nextChainKey;
+        }
+      }
+
       final mixed = await _mix(
         rootKey,
         await _dh(localPrivateKey, header.dhPublicKey),
@@ -192,8 +229,10 @@ class RatchetService {
       sendChain = nextMixed.chainKey;
       localPrivateKey = base64Encode(await nextLocal.extractPrivateKeyBytes());
       localPublicKey = base64Encode((await nextLocal.extractPublicKey()).bytes);
+      // The peer needs the old sending-chain length to fill its own skip
+      // cache when this header arrives.
+      previousChainLength = sendCount;
       sendCount = 0;
-      previousChainLength = 0;
     }
 
     if (recvChain == null) {
@@ -213,7 +252,16 @@ class RatchetService {
     SecretKey? messageKey;
     for (var index = recvCount; index <= header.n; index++) {
       final step = await _chainStep(chain);
-      if (index == header.n) messageKey = step.messageKey;
+      if (index == header.n) {
+        messageKey = step.messageKey;
+      } else {
+        await _rememberSkipped(
+          skipped,
+          remotePublicKey,
+          index,
+          step.messageKey,
+        );
+      }
       chain = step.nextChainKey;
     }
     if (messageKey == null) {
@@ -223,21 +271,16 @@ class RatchetService {
       );
     }
 
-    final aes = AesGcm.with256bits();
-    final clear = await aes.decrypt(
-      SecretBox(
-        base64Decode(ciphertext),
-        nonce: base64Decode(nonce),
-        mac: Mac(base64Decode(mac)),
-      ),
-      secretKey: messageKey,
-      aad: _aad(
-        chatId: chatId,
-        selfUserId: peerUserId,
-        peerUserId: selfUserId,
-        peerDeviceId: identity.deviceId,
-        header: header,
-      ),
+    final clear = await _decrypt(
+      identity: identity,
+      selfUserId: selfUserId,
+      peerUserId: peerUserId,
+      chatId: chatId,
+      header: header,
+      nonce: nonce,
+      ciphertext: ciphertext,
+      mac: mac,
+      messageKey: messageKey,
     );
 
     await repository.save(
@@ -255,9 +298,57 @@ class RatchetService {
         sendCount: sendCount,
         recvCount: header.n + 1,
         previousChainLength: previousChainLength,
+        skippedMessageKeys: skipped,
       ),
     );
     return clear;
+  }
+
+  static const int _maxSkippedMessageKeys = 2000;
+
+  String _skippedId(String dhPublicKey, int n) => '$dhPublicKey:$n';
+
+  Future<void> _rememberSkipped(
+    Map<String, String> skipped,
+    String dhPublicKey,
+    int n,
+    SecretKey messageKey,
+  ) async {
+    if (skipped.length >= _maxSkippedMessageKeys) {
+      skipped.remove(skipped.keys.first);
+    }
+    skipped[_skippedId(dhPublicKey, n)] = base64Encode(
+      await messageKey.extractBytes(),
+    );
+  }
+
+  Future<List<int>> _decrypt({
+    required DeviceIdentity identity,
+    required String selfUserId,
+    required String peerUserId,
+    required String chatId,
+    required RatchetHeader header,
+    required String nonce,
+    required String ciphertext,
+    required String mac,
+    required SecretKey messageKey,
+  }) {
+    final aes = AesGcm.with256bits();
+    return aes.decrypt(
+      SecretBox(
+        base64Decode(ciphertext),
+        nonce: base64Decode(nonce),
+        mac: Mac(base64Decode(mac)),
+      ),
+      secretKey: messageKey,
+      aad: _aad(
+        chatId: chatId,
+        selfUserId: peerUserId,
+        peerUserId: selfUserId,
+        peerDeviceId: identity.deviceId,
+        header: header,
+      ),
+    );
   }
 
   String _id(String user, String device, String fingerprint) =>

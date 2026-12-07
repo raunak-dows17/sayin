@@ -39,10 +39,12 @@ more wraps. No server schema change is needed beyond accepting the optional
   recoverable from the current chain state.
 - Device-key changes create a new session because the fingerprint is part of
   the session id. Safety numbers remain the user-facing check.
-- This is not wire-compatible with Signal's Double Ratchet and does not yet
-  cache skipped message keys for out-of-order delivery. Missed messages are
-  skipped forward; a later full ratchet implementation can add a bounded
-  skipped-key cache.
+- This is not wire-compatible with Signal's Double Ratchet.
+- A bounded skipped-message-key cache (2000 entries per session) lets delayed
+  messages open after newer messages, including messages from a chain that was
+  already replaced by a DH step.
+- The cache is stored with the ratchet session in SQLCipher and is capped so a
+  malicious or broken sender cannot grow it without bound.
 - Local storage remains SQLCipher-encrypted. The ratchet protects the wire, not
   data at rest; removing local encryption would make a stolen device expose
   history.

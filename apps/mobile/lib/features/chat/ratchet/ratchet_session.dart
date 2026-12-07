@@ -19,6 +19,7 @@ class RatchetSession {
     this.sendCount = 0,
     this.recvCount = 0,
     this.previousChainLength = 0,
+    this.skippedMessageKeys = const <String, String>{},
   });
 
   final String peerUserId;
@@ -35,6 +36,13 @@ class RatchetSession {
   final int recvCount;
   final int previousChainLength;
 
+  /// Message keys derived for gaps that have not arrived yet.
+  ///
+  /// Keys are addressed as `<ratchet public key>:<message number>` so a
+  /// message from an older chain can still be opened after a newer chain has
+  /// started.
+  final Map<String, String> skippedMessageKeys;
+
   String get id => '$peerUserId:$peerDeviceId:$peerFingerprint';
 
   RatchetSession copyWith({
@@ -47,6 +55,7 @@ class RatchetSession {
     int? sendCount,
     int? recvCount,
     int? previousChainLength,
+    Map<String, String>? skippedMessageKeys,
   }) {
     return RatchetSession(
       peerUserId: peerUserId,
@@ -62,6 +71,7 @@ class RatchetSession {
       sendCount: sendCount ?? this.sendCount,
       recvCount: recvCount ?? this.recvCount,
       previousChainLength: previousChainLength ?? this.previousChainLength,
+      skippedMessageKeys: skippedMessageKeys ?? this.skippedMessageKeys,
     );
   }
 
@@ -79,6 +89,7 @@ class RatchetSession {
     'sendCount': sendCount,
     'recvCount': recvCount,
     'previousChainLength': previousChainLength,
+    'skippedMessageKeys': skippedMessageKeys,
   };
 
   factory RatchetSession.fromJson(Object? json) {
@@ -98,6 +109,12 @@ class RatchetSession {
       sendCount: (data['sendCount'] as num?)?.toInt() ?? 0,
       recvCount: (data['recvCount'] as num?)?.toInt() ?? 0,
       previousChainLength: (data['previousChainLength'] as num?)?.toInt() ?? 0,
+      skippedMessageKeys: <String, String>{
+        for (final entry
+            in (asJson(data['skippedMessageKeys']) ?? const <String, dynamic>{})
+                .entries)
+          entry.key: entry.value.toString(),
+      },
     );
   }
 }

@@ -18,6 +18,8 @@
   history in place when the reader has scrolled up.
 - Socket reconnects refresh the access token, retry with bounded backoff, and trigger an immediate
   pending/ack sync when the connection returns.
+- A bounded skipped-message-key cache so out-of-order or delayed envelopes still open, including
+  messages from a chain replaced by a DH step.
 
 ### Changed
 
