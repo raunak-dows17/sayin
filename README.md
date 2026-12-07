@@ -58,21 +58,34 @@ Requirements: Node 24+, pnpm 11+, Flutter 3.50+, Docker.
 ```bash
 cp .env.example .env
 make install
-make db-up                 # Postgres + Redis
+make db-up                 # Postgres + Redis (Docker Compose)
+# or: pnpm db:local        # native Postgres on macOS, Linux, or Windows
 make dev                   # http://127.0.0.1:3000
 ```
 
 The server requires Postgres and Redis. `make db-up` uses Docker Compose. If the Compose plugin is
-unavailable, start Homebrew Postgres/Redis and create the local role and database once:
+unavailable, start Postgres and Redis locally and create the role/database once:
 
 ```bash
+# macOS (Homebrew)
 brew services start postgresql@17
 brew services start redis
-make db-local
+pnpm db:local
+
+# Linux: start your Postgres/Redis services, then
+sudo -u postgres ./scripts/setup-local-db.sh
+
+# Windows (PowerShell; psql must be on PATH)
+pnpm db:local
 ```
 
-`make db-local` is idempotent. Its defaults match `.env` and Docker Compose; override them with
-`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` if needed.
+`make db-local` (or `pnpm db:local`) is idempotent and works on macOS, Linux, and Windows. The
+dispatcher uses bash on macOS/Linux and PowerShell on Windows. Its defaults match `.env` and Docker
+Compose; override them with `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` if needed.
+
+- Linux with peer auth: `sudo -u postgres ./scripts/setup-local-db.sh`
+- Windows: ensure `psql` is on `PATH`; if needed set `PGUSER`/`PGPASSWORD` for the admin account.
+- Docker available: `make db-up` remains the preferred path.
 
 Run the app:
 

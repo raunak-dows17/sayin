@@ -23,7 +23,7 @@ db-up:
 	docker compose up -d postgres redis
 
 db-local:
-	./scripts/setup-local-db.sh
+	node scripts/setup-local-db.mjs
 
 db-down:
 	docker compose down

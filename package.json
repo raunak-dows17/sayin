@@ -13,6 +13,7 @@
     "test": "pnpm --filter @sayin/contracts build && pnpm -r --if-present test",
     "format": "pnpm -r --if-present format",
     "db:up": "docker compose up -d postgres redis",
+    "db:local": "node scripts/setup-local-db.mjs",
     "db:down": "docker compose down",
     "mobile:get": "cd apps/mobile && flutter pub get",
     "mobile:test": "cd apps/mobile && flutter test"

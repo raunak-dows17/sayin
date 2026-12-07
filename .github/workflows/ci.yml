@@ -49,6 +49,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm db:local
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: sayin
+          PGPASSWORD: sayin
+          POSTGRES_DB: sayin_test
       - run: pnpm --filter @sayin/contracts build
       - run: pnpm --filter @sayin/server lint
       - run: pnpm --filter @sayin/server typecheck
