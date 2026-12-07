@@ -51,6 +51,23 @@ class RawAuthRepository implements AuthRepository {
   @override
   String? get accessToken => _session.state.accessToken;
 
+  /// Returns a token suitable for a new socket handshake.
+  ///
+  /// Rawly sockets authenticate with a `hello` frame rather than an HTTP
+  /// response, so the transport cannot drive raw_lib's normal 401 refresh.
+  /// Refresh once before connecting/reconnecting; network failures fall back
+  /// to the current token.
+  Future<String?> accessTokenForConnection() async {
+    if (_session.canRefresh) {
+      try {
+        await _session.refresh();
+      } on Object {
+        // Keep the existing token when the refresh request itself fails.
+      }
+    }
+    return _session.state.accessToken ?? await _session.accessToken();
+  }
+
   String? get userId => _session.state.user?.id;
 
   @override

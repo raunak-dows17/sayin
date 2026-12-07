@@ -7,10 +7,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:raw_lib/raw_lib.dart';
 
-import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
-import 'package:sayin/features/media/domain/media.dart';
-import 'package:sayin/features/media/presentation/media_bubble.dart';
+import 'package:sayin/features/chat/presentation/message_list.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -19,14 +17,19 @@ class ChatPage extends StatefulWidget {
   State<ChatPage> createState() => _ChatPageState();
 }
 
-class _ChatPageState extends State<ChatPage> {
+class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final _controller = TextEditingController();
   final _picker = ImagePicker();
   bool _started = false;
   bool _sending = false;
   ChatStore? _chats;
-  Timer? _syncTimer;
   Timer? _typingDebounce;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -36,10 +39,13 @@ class _ChatPageState extends State<ChatPage> {
     final chats = RawScopeProvider.of(context).read<ChatStore>();
     _chats = chats;
     unawaited(_sync(chats));
-    _syncTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => unawaited(_sync(chats)),
-    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final chats = _chats;
+    if (chats != null) unawaited(_sync(chats));
   }
 
   Future<void> _sync(ChatStore chats) async {
@@ -53,8 +59,8 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _typingDebounce?.cancel();
-    _syncTimer?.cancel();
     if (_started) {
       unawaited(_chats?.setTyping(false) ?? Future<void>.value());
     }
@@ -226,12 +232,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   );
                 }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) =>
-                      _Bubble(message: messages[index], theme: theme),
-                );
+                return ChatMessageList(messages: messages, theme: theme);
               },
             ),
           ),
@@ -281,111 +282,5 @@ class _ChatPageState extends State<ChatPage> {
         ],
       ),
     );
-  }
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message, required this.theme});
-
-  final LocalMessage message;
-  final ThemeData theme;
-
-  @override
-  Widget build(BuildContext context) {
-    final outgoing = message.direction == MessageDirection.outgoing;
-    final background = outgoing
-        ? theme.colorScheme.primary
-        : theme.colorScheme.surfaceContainerHighest;
-    final foreground = outgoing
-        ? theme.colorScheme.onPrimary
-        : theme.colorScheme.onSurface;
-    final mediaRepository = RawScopeProvider.of(context)
-        .read<MediaRepository>();
-
-    return Align(
-      alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 320),
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(outgoing ? 18 : 4),
-            bottomRight: Radius.circular(outgoing ? 4 : 18),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            if (message.hasMedia)
-              FutureBuilder<LocalMedia?>(
-                future: mediaRepository.get(message.mediaId!),
-                builder: (context, snapshot) {
-                  final media = snapshot.data;
-                  if (media == null) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Loading media…',
-                        style: TextStyle(color: foreground),
-                      ),
-                    );
-                  }
-                  return MediaBubble(
-                    media: media,
-                    width: 250,
-                    onTap: media.kind == MediaKind.video
-                        ? () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (context) =>
-                                  VideoMessagePage(media: media),
-                            ),
-                          )
-                        : null,
-                  );
-                },
-              ),
-            if (message.body.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 6),
-              Text(
-                message.body,
-                style: TextStyle(color: foreground, fontSize: 15),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Text(
-              outgoing ? _stateLabel(message.state) : _time(message.sentAt),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: foreground.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _stateLabel(MessageState state) {
-    switch (state) {
-      case MessageState.pending:
-        return 'Sending';
-      case MessageState.sent:
-        return 'Sent';
-      case MessageState.delivered:
-        return 'Delivered';
-      case MessageState.read:
-        return 'Read';
-      case MessageState.failed:
-        return 'Failed';
-    }
-  }
-
-  static String _time(DateTime value) {
-    final local = value.toLocal();
-    return '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
   }
 }

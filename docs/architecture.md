@@ -133,7 +133,7 @@ ChatStore
 Incoming path
   Rawly notification (user:<id> message signal)
     └─ ChatStore.syncIncoming
-         ├─ Relay:pending (HTTP fallback poll every 5s)
+         ├─ Relay:pending (on notification, reconnect, or app resume)
          ├─ verify sender device + key fingerprint from Device:public
          ├─ compare against the locally trusted fingerprint
          ├─ verify signature + chat participants
@@ -156,8 +156,9 @@ and marks the contact verified.
 
 Send failures leave the envelope in the local outbox; `flushOutbox` retries
 when the conversation or chat list is opened. The queue stores ciphertext and
-routing metadata only. Notifications accelerate sync; the pending/ack contract
-and five-second poll remain the fallback for reconnects and older clients.
+routing metadata only. Notifications accelerate sync; reconnect and resume
+triggers plus the pending/ack contract remain the fallback when a socket is
+unavailable.
 
 Content-key wraps use a per-device double ratchet. The envelope still carries
 one wrap per device, so the same shape can support a future group message. The
@@ -165,7 +166,8 @@ ratchet state lives in SQLCipher; local data at rest remains encrypted.
 
 Notification signals are hints, not message transport. The Redis queue and
 pending/ack remain the source of truth, so a dropped socket or notification
-cannot lose a message. A five-second poll covers reconnects and older clients.
+cannot lose a message. A sync runs when the socket reconnects and when a visible
+screen resumes, which covers dropped sockets and delayed notifications.
 
 ## Media path
 

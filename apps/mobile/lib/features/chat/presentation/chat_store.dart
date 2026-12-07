@@ -17,6 +17,47 @@ import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/media/data/media_crypto.dart';
 import 'package:sayin/features/media/domain/media.dart';
 
+bool _sameMessages(List<LocalMessage> left, List<LocalMessage> right) {
+  if (identical(left, right)) return true;
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    final a = left[index];
+    final b = right[index];
+    if (a.id != b.id ||
+        a.chatId != b.chatId ||
+        a.peerUserId != b.peerUserId ||
+        a.senderUserId != b.senderUserId ||
+        a.body != b.body ||
+        a.sentAt != b.sentAt ||
+        a.direction != b.direction ||
+        a.state != b.state ||
+        a.mediaId != b.mediaId ||
+        a.mediaMime != b.mediaMime ||
+        a.mediaKind != b.mediaKind ||
+        a.mediaSize != b.mediaSize) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool _sameChats(List<ChatSummary> left, List<ChatSummary> right) {
+  if (identical(left, right)) return true;
+  if (left.length != right.length) return false;
+  for (var index = 0; index < left.length; index++) {
+    final a = left[index];
+    final b = right[index];
+    if (a.chatId != b.chatId ||
+        a.peerUserId != b.peerUserId ||
+        a.lastBody != b.lastBody ||
+        a.lastAt != b.lastAt ||
+        a.unreadCount != b.unreadCount) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// Owns the local chat list, the open conversation, and the outbox.
 class ChatStore extends RawStore {
   ChatStore({
@@ -50,6 +91,7 @@ class ChatStore extends RawStore {
   final RawValue<List<ChatSummary>> chats = RawValue<List<ChatSummary>>(
     const <ChatSummary>[],
     debugName: 'chatSummaries',
+    equals: _sameChats,
   );
   final RawValue<Contact?> peer = RawValue<Contact?>(
     null,
@@ -58,6 +100,7 @@ class ChatStore extends RawStore {
   final RawValue<List<LocalMessage>> messages = RawValue<List<LocalMessage>>(
     const <LocalMessage>[],
     debugName: 'chatMessages',
+    equals: _sameMessages,
   );
   final RawValue<bool> loading = RawValue<bool>(
     false,
@@ -88,6 +131,7 @@ class ChatStore extends RawStore {
   String? _observedFingerprint;
   bool _syncing = false;
   StreamSubscription<String>? _liveSubscription;
+  RawSubscription? _liveConnectionSubscription;
   RawSubscription? _authSubscription;
 
   String? get chatId => _chatId;
@@ -639,6 +683,9 @@ class ChatStore extends RawStore {
     _liveSubscription = live?.signals.listen((_) {
       unawaited(syncIncoming());
     });
+    _liveConnectionSubscription = live?.connected.listen((connected) {
+      if (connected) unawaited(syncIncoming());
+    }, fireImmediately: true);
     _authSubscription = auth.status.listen((status) {
       if (status == AuthStatus.signedOut) _reset();
     });
@@ -657,6 +704,8 @@ class ChatStore extends RawStore {
   Future<void> onDispose() async {
     _authSubscription?.cancel();
     _authSubscription = null;
+    _liveConnectionSubscription?.cancel();
+    _liveConnectionSubscription = null;
     await _liveSubscription?.cancel();
     _liveSubscription = null;
   }

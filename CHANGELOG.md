@@ -14,6 +14,10 @@
 - Profile display-name changes update the signed-in account immediately.
 - Rawly auth recovery for expired access tokens: a failed intent refreshes the session once and retries.
 - Docker server image and a persistent `sayin-media` volume.
+- A bottom-anchored conversation list that follows new messages with a short animation and leaves
+  history in place when the reader has scrolled up.
+- Socket reconnects refresh the access token, retry with bounded backoff, and trigger an immediate
+  pending/ack sync when the connection returns.
 
 ### Changed
 
@@ -21,6 +25,10 @@
   and ellipsizes while actions stay reachable.
 - The chat icon moved off the home app bar; recent chats are inline.
 - The search UI now says it searches names, usernames, and emails.
+- Foreground chat and conversation screens no longer poll every five seconds; WebSocket signals and
+  resume/reconnect syncs are the primary path.
+- Message and chat-list values ignore no-op reloads, so polling or receipt refreshes no longer
+  rebuild an unchanged conversation.
 
 ## 0.6.0 — media, profiles, and user-facing privacy
 

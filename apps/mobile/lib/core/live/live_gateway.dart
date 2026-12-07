@@ -25,6 +25,14 @@ class LiveGateway {
          ),
        );
 
+  static const List<Duration> _retryDelays = <Duration>[
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+    Duration(seconds: 30),
+  ];
+
   final Future<String?> Function() _accessToken;
   final String? Function() _userId;
   final RawSocketClient socket;
@@ -43,7 +51,10 @@ class LiveGateway {
 
   StreamSubscription<RawlyStreamEvent>? _presenceSubscription;
   StreamSubscription<RawlyStreamEvent>? _notificationSubscription;
+  StreamSubscription<RawSocketState>? _socketStateSubscription;
   Timer? _heartbeat;
+  Timer? _retryTimer;
+  int _retryIndex = 0;
   bool _started = false;
 
   /// Notification types for the signed-in user: message, receipt, typing.
@@ -54,10 +65,32 @@ class LiveGateway {
     final token = await _accessToken();
     if (token == null || token.isEmpty) return;
     _started = true;
-    await socket.connect();
-    connected.value = true;
 
-    _presenceSubscription = socket
+    _socketStateSubscription ??= socket.states.listen((state) {
+      final isConnected = state == RawSocketState.connected;
+      connected.value = isConnected;
+      if (!isConnected) online.value = <String>{};
+    });
+
+    try {
+      await socket.connect();
+      connected.value = true;
+      await _subscribe();
+      await _heartbeatOnce();
+      _heartbeat ??= Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => unawaited(_heartbeatOnce()),
+      );
+      _retryIndex = 0;
+    } on Object {
+      connected.value = false;
+      _started = false;
+      _scheduleRetry();
+    }
+  }
+
+  Future<void> _subscribe() async {
+    _presenceSubscription ??= socket
         .subscribe(<Intent>[Intent.stream('Presence:watch')])
         .listen((event) {
           if (!event.isNext) return;
@@ -70,7 +103,7 @@ class LiveGateway {
 
     final userId = _userId();
     if (userId != null && userId.isNotEmpty) {
-      _notificationSubscription = socket
+      _notificationSubscription ??= socket
           .subscribeNotifications(<String>['user:$userId'])
           .listen((event) {
             if (!event.isNext) return;
@@ -79,15 +112,17 @@ class LiveGateway {
             unawaited(_ack(notification.id));
           });
     }
+  }
 
-    await _heartbeatOnce();
-    _heartbeat = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => unawaited(_heartbeatOnce()),
-    );
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    final delay = _retryDelays[_retryIndex.clamp(0, _retryDelays.length - 1)];
+    _retryIndex++;
+    _retryTimer = Timer(delay, () => unawaited(connect()));
   }
 
   Future<void> _heartbeatOnce() async {
+    if (!socket.isConnected) return;
     try {
       await socket.query(<Intent>[
         Intent.action(
@@ -109,12 +144,17 @@ class LiveGateway {
   }
 
   Future<void> disconnect() async {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryIndex = 0;
     _heartbeat?.cancel();
     _heartbeat = null;
     await _notificationSubscription?.cancel();
     _notificationSubscription = null;
     await _presenceSubscription?.cancel();
     _presenceSubscription = null;
+    await _socketStateSubscription?.cancel();
+    _socketStateSubscription = null;
     connected.value = false;
     online.value = <String>{};
     _started = false;

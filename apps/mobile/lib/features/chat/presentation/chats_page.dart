@@ -19,9 +19,15 @@ class ChatsPage extends StatefulWidget {
   State<ChatsPage> createState() => _ChatsPageState();
 }
 
-class _ChatsPageState extends State<ChatsPage> {
+class _ChatsPageState extends State<ChatsPage> with WidgetsBindingObserver {
   bool _loaded = false;
-  Timer? _syncTimer;
+  ChatStore? _chats;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
@@ -31,28 +37,32 @@ class _ChatsPageState extends State<ChatsPage> {
     final scope = RawScopeProvider.of(context);
     final chats = scope.read<ChatStore>();
     final contacts = scope.read<ContactsStore>();
+    _chats = chats;
     unawaited(() async {
       await contacts.refreshContacts();
       await chats.flushOutbox();
       await _sync(chats);
     }());
-    _syncTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => unawaited(_sync(chats)),
-    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    final chats = _chats;
+    if (chats != null) unawaited(_sync(chats));
   }
 
   Future<void> _sync(ChatStore chats) async {
     try {
       await chats.syncIncoming();
     } on Object {
-      // The next interval retries; the page stays usable offline.
+      // The live socket retries automatically; the page stays usable offline.
     }
   }
 
   @override
   void dispose() {
-    _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

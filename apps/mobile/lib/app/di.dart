@@ -46,7 +46,7 @@ RawScope createAppScope({
   final identity = IdentityService(keyStore: secureKeys);
   final authRepository = RawAuthRepository(deviceId: deviceId);
   final live = LiveGateway(
-    accessToken: () async => authRepository.accessToken,
+    accessToken: authRepository.accessTokenForConnection,
     userId: () => authRepository.userId,
   );
   final contactRepository = RawContactRepository(rawly: authRepository.rawly);
