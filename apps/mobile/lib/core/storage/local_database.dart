@@ -30,7 +30,10 @@ class SqliteLocalDatabase implements LocalDatabase {
     final path = '${directory.path}/sayin.db';
     final store = await RawSqliteDocumentStore.open(
       path,
-      sqliteOptions: RawSqliteOptions(cipherKey: key),
+      sqliteOptions: RawSqliteOptions(
+        cipherKey: key,
+        maxDocumentBytes: 20 * 1024 * 1024,
+      ),
       options: RawStorageOptions(),
     );
     _store = store;

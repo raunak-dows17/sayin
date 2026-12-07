@@ -9,6 +9,7 @@ import 'package:sayin/app/theme.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
+import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 class ContactsPage extends StatefulWidget {
   const ContactsPage({super.key});
@@ -259,14 +260,7 @@ class _ContactTile extends StatelessWidget {
         leading: Stack(
           clipBehavior: Clip.none,
           children: <Widget>[
-            CircleAvatar(
-              backgroundColor: theme.colorScheme.secondaryContainer,
-              foregroundColor: theme.colorScheme.onSecondaryContainer,
-              child: Text(
-                contact.label.characters.first.toUpperCase(),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
+            ContactAvatar(label: contact.label, mediaId: contact.avatarMediaId),
             if (online)
               Positioned(
                 right: -1,

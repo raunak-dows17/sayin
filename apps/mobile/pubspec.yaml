@@ -9,14 +9,18 @@ environment:
 dependencies:
   cryptography: ^2.9.0
   cupertino_icons: ^1.0.8
+  dio: ^5.11.1
   flutter:
     sdk: flutter
 
   flutter_secure_storage: ^11.2.0
+  image_picker: ^1.2.4
   intl: ^0.20.3
+  mime: ^2.1.0
   path_provider: ^2.1.6
   raw_lib: ^2.3.0
   uuid: ^4.6.0
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:

@@ -21,7 +21,9 @@ import {
   parseDeviceInput,
   putKeyBackup,
   registerDevice,
+  upsertProfile,
 } from '../../application/identity.js';
+import { assertOwnedAvatar } from '../../application/media.js';
 import type { RelayQueue } from '../../application/relay.js';
 import {
   ackRelay,
@@ -236,6 +238,23 @@ export function createSayinRawly({
       [RAWLY_TARGETS.keyBackupGet]: async (context) => {
         const user = requireUser(context);
         return getKeyBackup(database, user.id);
+      },
+      [RAWLY_TARGETS.profileUpdate]: async (context, input) => {
+        const user = requireUser(context);
+        const record = input as { displayName?: unknown; avatarMediaId?: unknown } | null;
+        if (!record || typeof record !== 'object') {
+          throw new RawLibError('VALIDATION_FAILED', '`input` must be an object');
+        }
+        const displayName =
+          typeof record.displayName === 'string' ? record.displayName.slice(0, 80) : undefined;
+        const avatarMediaId =
+          typeof record.avatarMediaId === 'string' && record.avatarMediaId.length > 0
+            ? record.avatarMediaId
+            : undefined;
+        if (avatarMediaId) {
+          await assertOwnedAvatar(database, avatarMediaId, user.id);
+        }
+        return upsertProfile(database, user.id, displayName, avatarMediaId);
       },
       [RAWLY_TARGETS.userSearch]: async (context, input) => {
         const user = requireUser(context);

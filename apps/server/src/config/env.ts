@@ -7,6 +7,7 @@ export type AppConfig = {
   authSecret: string;
   corsOrigins: string[];
   relayTtlSeconds: number;
+  mediaDir: string;
 };
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -60,5 +61,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     authSecret,
     corsOrigins: origins,
     relayTtlSeconds: integer(env, 'RELAY_TTL_SECONDS', 7 * 24 * 60 * 60),
+    mediaDir: env.MEDIA_DIR?.trim() || 'data/media',
   };
 }

@@ -7,11 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/app/theme.dart';
-import 'package:sayin/core/config/app_config.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/health/presentation/home_store.dart';
 
-/// The foundation screen: proves the app shell, DI, state, and Rawly wiring.
+/// Home for normal users: privacy, conversations, and contacts.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -28,40 +27,60 @@ class HomePage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
           children: <Widget>[
             _Header(theme: theme, auth: auth),
-            const SizedBox(height: 40),
+            const SizedBox(height: 36),
             Text('Private by design.', style: theme.textTheme.displaySmall),
             const SizedBox(height: 12),
             Text(
-              'End-to-end encrypted conversations, with history that stays '
-              'on your device.',
+              'End-to-end encrypted conversations, photos, and videos, with '
+              'history that stays on your device.',
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 28),
-            _BackendCard(store: store, theme: theme),
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
+            FilledButton.icon(
+              onPressed: () => unawaited(RawNav.of(context).push('/security')),
+              icon: const Icon(Icons.shield_outlined),
+              label: const Text('How your privacy works'),
+            ),
+            const SizedBox(height: 26),
+            _ConnectionCard(store: store, theme: theme),
+            const SizedBox(height: 18),
             const _FeatureCard(
               icon: Icons.lock_outline_rounded,
-              title: 'End-to-end encrypted',
-              body: 'The server relays ciphertext and stores no messages.',
+              title: 'Only the two of you can read it',
+              body:
+                  'Messages are locked on your device before they are sent. '
+                  'Sayin cannot open them.',
+            ),
+            const SizedBox(height: 12),
+            const _FeatureCard(
+              icon: Icons.photo_library_outlined,
+              title: 'Private photos and videos',
+              body:
+                  'Chat media is encrypted before upload and saved in this '
+                  "device's protected storage.",
             ),
             const SizedBox(height: 12),
             const _FeatureCard(
               icon: Icons.smartphone_rounded,
-              title: 'Local-first history',
-              body: 'Chats live in encrypted SQLite on your phone.',
+              title: 'Your history stays here',
+              body:
+                  'Chats and media live on this phone. A new device starts '
+                  'with a clean history.',
             ),
             const SizedBox(height: 12),
             const _FeatureCard(
-              icon: Icons.hub_outlined,
-              title: 'One protocol, every transport',
-              body: 'Rawly carries HTTP, WebSocket, SSE, and raw TCP.',
+              icon: Icons.verified_user_outlined,
+              title: 'Verify the person you talk to',
+              body:
+                  'Compare a safety number from the chat. Sayin warns you if '
+                  'their device key changes.',
             ),
             const SizedBox(height: 28),
             Center(
               child: Text(
-                'Built with raw_lib · Flutter + Node',
+                'Sayin · Private conversations, by default',
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -109,10 +128,10 @@ class _Header extends StatelessWidget {
               ),
             ),
             Text(
-              'ENCrypted conversations',
+              'Private conversations',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
-                letterSpacing: 1.4,
+                letterSpacing: 0.8,
               ),
             ),
           ],
@@ -128,30 +147,43 @@ class _Header extends StatelessWidget {
           onPressed: () => unawaited(RawNav.of(context).push('/contacts')),
           icon: const Icon(Icons.people_outline_rounded),
         ),
-        if (auth?.account.value != null) ...<Widget>[
-          Text(auth!.account.value!.label, style: theme.textTheme.labelLarge),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: () {
-              unawaited(auth!.signOut());
-              unawaited(RawNav.of(context).go('/login'));
+        if (auth?.account.value != null)
+          PopupMenuButton<String>(
+            tooltip: auth!.account.value!.label,
+            onSelected: (value) {
+              if (value == 'profile') {
+                unawaited(RawNav.of(context).push('/profile'));
+              } else if (value == 'security') {
+                unawaited(RawNav.of(context).push('/security'));
+              } else if (value == 'signout') {
+                unawaited(auth!.signOut());
+                unawaited(RawNav.of(context).go('/login'));
+              }
             },
-            icon: const Icon(Icons.logout_rounded),
-          ),
-        ] else
-          Chip(
-            label: const Text('M1'),
-            visualDensity: VisualDensity.compact,
-            side: BorderSide(color: theme.colorScheme.outlineVariant),
-            backgroundColor: theme.colorScheme.surfaceContainerLow,
+            itemBuilder: (context) => const <PopupMenuEntry<String>>[
+              PopupMenuItem(
+                value: 'security',
+                child: Text('Privacy & security'),
+              ),
+              PopupMenuItem(value: 'signout', child: Text('Sign out')),
+            ],
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: theme.colorScheme.secondaryContainer,
+              foregroundColor: theme.colorScheme.onSecondaryContainer,
+              child: Text(
+                auth!.account.value!.label.characters.first.toUpperCase(),
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
       ],
     );
   }
 }
 
-class _BackendCard extends StatelessWidget {
-  const _BackendCard({required this.store, required this.theme});
+class _ConnectionCard extends StatelessWidget {
+  const _ConnectionCard({required this.store, required this.theme});
 
   final HomeStore store;
   final ThemeData theme;
@@ -165,18 +197,17 @@ class _BackendCard extends StatelessWidget {
         final connected = state.dataOrNull != null;
         final failed = state.errorOrNull != null;
         final label = isLoading
-            ? 'Checking the relay…'
+            ? 'Checking your connection…'
             : connected
-            ? 'Relay is online'
+            ? 'You are connected'
             : failed
-            ? 'Relay is unreachable'
+            ? 'Sayin is unreachable'
             : 'Not checked yet';
         final detail = connected
-            ? '${state.dataOrNull!.service} · '
-                  '${store.latency.value?.inMilliseconds ?? 0} ms'
+            ? 'New messages can arrive in real time.'
             : failed
-            ? 'Start the Node server, then try again.'
-            : 'Run a live Rawly intent against the server.';
+            ? 'Check your internet connection and try again.'
+            : 'Sayin will check again when you send or refresh.';
         final color = connected
             ? SayinTheme.mint
             : failed
@@ -186,61 +217,44 @@ class _BackendCard extends StatelessWidget {
         return Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'SYSTEM STATUS',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (isLoading)
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(label, style: theme.textTheme.titleLarge),
-                const SizedBox(height: 6),
-                Text(
-                  detail,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  '${AppConfig.apiBaseUrl}${AppConfig.rawlyPath}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    color: theme.colorScheme.onSurfaceVariant,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(label, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 3),
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                FilledButton.icon(
+                IconButton(
+                  tooltip: 'Check connection',
                   onPressed: isLoading
                       ? null
                       : () => unawaited(store.checkBackend()),
-                  icon: const Icon(Icons.bolt_rounded),
-                  label: Text(isLoading ? 'Checking…' : 'Check backend'),
+                  icon: isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
                 ),
               ],
             ),

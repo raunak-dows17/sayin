@@ -51,6 +51,17 @@ new device can restore the identity after password login.
 Recipients verify the signature before decrypting. A swapped ciphertext, wrong key, or modified
 header fails authentication.
 
+## Media
+
+- Chat photos and videos are encrypted on the device with a fresh AES-256-GCM key. The key, nonce,
+  and MAC travel inside the already-encrypted message envelope.
+- The server stores opaque chat-media blobs plus routing metadata (owner, recipient, size, MIME type).
+  It cannot decrypt the file.
+- Decrypted media is stored only in the device's SQLCipher database.
+- Profile photos are visible to the server and accepted contacts. They are not E2EE in v1; the app
+  states this explicitly in the privacy screen.
+- Upload limits are enforced server-side and in the client to avoid large-memory abuse.
+
 ## Transport
 
 - TLS for every network connection.

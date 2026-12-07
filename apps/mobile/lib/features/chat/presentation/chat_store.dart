@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:raw_lib/raw_lib.dart';
 
@@ -12,6 +14,8 @@ import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
+import 'package:sayin/features/media/data/media_crypto.dart';
+import 'package:sayin/features/media/domain/media.dart';
 
 /// Owns the local chat list, the open conversation, and the outbox.
 class ChatStore extends RawStore {
@@ -23,6 +27,9 @@ class ChatStore extends RawStore {
     required this.envelopes,
     required this.safetyNumbers,
     required this.trustRepository,
+    required this.mediaRepository,
+    required this.mediaApi,
+    required this.mediaCrypto,
     required this.auth,
     this.live,
   });
@@ -34,6 +41,9 @@ class ChatStore extends RawStore {
   final EnvelopeService envelopes;
   final SafetyNumberService safetyNumbers;
   final PeerTrustRepository trustRepository;
+  final MediaRepository mediaRepository;
+  final MediaGateway mediaApi;
+  final MediaCryptoService mediaCrypto;
   final AuthStore auth;
   final LiveGateway? live;
 
@@ -305,6 +315,114 @@ class ChatStore extends RawStore {
       direction: MessageDirection.outgoing,
       state: MessageState.pending,
     );
+    await _storeAndSend(contact: contact, envelope: envelope, message: message);
+  }
+
+  /// Encrypts and uploads a photo/video, then sends its key in the envelope.
+  Future<void> sendMedia({
+    required Uint8List bytes,
+    required String mimeType,
+    String caption = '',
+  }) async {
+    final contact = peer.value;
+    final userId = auth.userId;
+    if (contact == null || userId == null || bytes.isEmpty) return;
+    if (bytes.length > 12 * 1024 * 1024) {
+      throw const RawLibException(
+        code: 'VALIDATION_FAILED',
+        message: 'Choose a photo or video smaller than 12 MB',
+      );
+    }
+    final identity = await identityService.load();
+    if (identity == null) {
+      throw const RawLibException(
+        code: 'UNAUTHORIZED',
+        message: 'Device identity is unavailable',
+      );
+    }
+    final devices = await directory.devicesFor(contact.id);
+    if (devices.isEmpty) {
+      throw const RawLibException(
+        code: 'NOT_FOUND',
+        message: 'This contact has no active device',
+      );
+    }
+    await _observeTrust(contact.id, userId, identity, devices);
+    if (safetyChanged.value) {
+      throw const RawLibException(
+        code: 'CONFLICT',
+        message: 'Safety number changed. Verify this contact before sending.',
+      );
+    }
+
+    final kind = mimeType.startsWith('video/')
+        ? MediaKind.video
+        : MediaKind.image;
+    final encrypted = await mediaCrypto.encrypt(bytes);
+    final mediaId = await mediaApi.uploadChatMedia(
+      ciphertext: encrypted.ciphertext,
+      mimeType: mimeType,
+      recipientUserId: contact.id,
+    );
+    final attachment = MediaAttachment(
+      id: mediaId,
+      kind: kind,
+      mimeType: mimeType,
+      size: bytes.length,
+      key: encrypted.key,
+      nonce: encrypted.nonce,
+      mac: encrypted.mac,
+    );
+    final chat = await envelopes.chatIdFor(userId, contact.id);
+    final envelope = await envelopes.sealPayload(
+      sender: identity,
+      senderUserId: userId,
+      recipients: <RecipientDevice>[
+        for (final device in devices)
+          RecipientDevice(
+            userId: contact.id,
+            deviceId: device.deviceId,
+            agreementPublicKey: device.agreementPublicKey,
+          ),
+      ],
+      payload: <String, dynamic>{
+        'type': 'media',
+        'body': caption.trim(),
+        'media': attachment.toJson(),
+      },
+    );
+    await mediaRepository.save(
+      LocalMedia(
+        id: mediaId,
+        kind: kind,
+        mimeType: mimeType,
+        size: bytes.length,
+        data: base64Encode(bytes),
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+    final message = LocalMessage(
+      id: envelope.id,
+      chatId: chat,
+      peerUserId: contact.id,
+      senderUserId: userId,
+      body: caption.trim(),
+      sentAt: DateTime.parse(envelope.sentAt).toUtc(),
+      direction: MessageDirection.outgoing,
+      state: MessageState.pending,
+      mediaId: mediaId,
+      mediaMime: mimeType,
+      mediaKind: kind.name,
+      mediaSize: bytes.length,
+    );
+    await _storeAndSend(contact: contact, envelope: envelope, message: message);
+  }
+
+  Future<void> _storeAndSend({
+    required Contact contact,
+    required MessageEnvelope envelope,
+    required LocalMessage message,
+  }) async {
     await repository.saveMessage(message);
     await repository.saveOutbox(
       PendingEnvelope(
@@ -367,27 +485,76 @@ class ChatStore extends RawStore {
               senderDevice.keyFingerprint != envelope.sender.keyFingerprint) {
             continue;
           }
-          final opened = await envelopes.open(
+          final opened = await envelopes.openPayload(
             envelope: envelope,
             recipientUserId: userId,
             recipient: identity,
             senderSigningPublicKey: senderDevice.signingPublicKey,
           );
           final readNow = _chatId == opened.chatId;
-          await repository.saveMessage(
-            LocalMessage(
+          final sentAt =
+              DateTime.tryParse(opened.sentAt)?.toUtc() ??
+              DateTime.now().toUtc();
+          LocalMessage message;
+          if (opened.type == 'media') {
+            final mediaJson = asJson(opened.payload['media']);
+            if (mediaJson == null) {
+              throw const RawLibException(
+                code: 'DECODE_ERROR',
+                message: 'Media attachment is missing',
+              );
+            }
+            final attachment = MediaAttachment.fromJson(mediaJson);
+            final ciphertext = await mediaApi.download(attachment.id);
+            final clear = await mediaCrypto.decrypt(
+              ciphertext: ciphertext,
+              key: attachment.key,
+              nonce: attachment.nonce,
+              mac: attachment.mac,
+            );
+            if (attachment.size != clear.length) {
+              throw const RawLibException(
+                code: 'DECODE_ERROR',
+                message: 'Media size does not match the message',
+              );
+            }
+            await mediaRepository.save(
+              LocalMedia(
+                id: attachment.id,
+                kind: attachment.kind,
+                mimeType: attachment.mimeType,
+                size: clear.length,
+                data: base64Encode(clear),
+                createdAt: DateTime.now().toUtc(),
+              ),
+            );
+            message = LocalMessage(
               id: opened.id,
               chatId: opened.chatId,
               peerUserId: opened.senderUserId,
               senderUserId: opened.senderUserId,
               body: opened.body,
-              sentAt:
-                  DateTime.tryParse(opened.sentAt)?.toUtc() ??
-                  DateTime.now().toUtc(),
+              sentAt: sentAt,
               direction: MessageDirection.incoming,
               state: MessageState.delivered,
-            ),
-          );
+              mediaId: attachment.id,
+              mediaMime: attachment.mimeType,
+              mediaKind: attachment.kind.name,
+              mediaSize: clear.length,
+            );
+          } else {
+            message = LocalMessage(
+              id: opened.id,
+              chatId: opened.chatId,
+              peerUserId: opened.senderUserId,
+              senderUserId: opened.senderUserId,
+              body: opened.body,
+              sentAt: sentAt,
+              direction: MessageDirection.incoming,
+              state: MessageState.delivered,
+            );
+          }
+          await repository.saveMessage(message);
           acknowledged.add(envelope.id);
           try {
             await relay.sendReceipt(

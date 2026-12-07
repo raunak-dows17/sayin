@@ -3,10 +3,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mime/mime.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/media/domain/media.dart';
+import 'package:sayin/features/media/presentation/media_bubble.dart';
 
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
@@ -17,6 +21,7 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   final _controller = TextEditingController();
+  final _picker = ImagePicker();
   bool _started = false;
   bool _sending = false;
   ChatStore? _chats;
@@ -63,6 +68,63 @@ class _ChatPageState extends State<ChatPage> {
     _typingDebounce = Timer(const Duration(seconds: 2), () {
       unawaited(chats.setTyping(false));
     });
+  }
+
+  Future<void> _pickMedia(ChatStore chats, {required bool video}) async {
+    try {
+      final file = video
+          ? await _picker.pickVideo(
+              source: ImageSource.gallery,
+              maxDuration: const Duration(minutes: 1),
+            )
+          : await _picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 85,
+              maxWidth: 2048,
+            );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final mimeType =
+          file.mimeType ??
+          lookupMimeType(file.path) ??
+          (video ? 'video/mp4' : 'image/jpeg');
+      setState(() => _sending = true);
+      try {
+        await chats.sendMedia(bytes: bytes, mimeType: mimeType);
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
+  }
+
+  Future<void> _chooseMedia(ChatStore chats) async {
+    final video = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.photo_outlined),
+              title: const Text('Photo'),
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('Video'),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (video == null || !mounted) return;
+    await _pickMedia(chats, video: video);
   }
 
   Future<void> _send(ChatStore chats) async {
@@ -179,6 +241,14 @@ class _ChatPageState extends State<ChatPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Row(
                 children: <Widget>[
+                  IconButton(
+                    tooltip: 'Photo or video',
+                    onPressed: _sending
+                        ? null
+                        : () => unawaited(_chooseMedia(chats)),
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                  ),
+                  const SizedBox(width: 4),
                   Expanded(
                     child: TextField(
                       controller: _controller,
@@ -229,6 +299,8 @@ class _Bubble extends StatelessWidget {
     final foreground = outgoing
         ? theme.colorScheme.onPrimary
         : theme.colorScheme.onSurface;
+    final mediaRepository = RawScopeProvider.of(context)
+        .read<MediaRepository>();
 
     return Align(
       alignment: outgoing ? Alignment.centerRight : Alignment.centerLeft,
@@ -248,10 +320,41 @@ class _Bubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: <Widget>[
-            Text(
-              message.body,
-              style: TextStyle(color: foreground, fontSize: 15),
-            ),
+            if (message.hasMedia)
+              FutureBuilder<LocalMedia?>(
+                future: mediaRepository.get(message.mediaId!),
+                builder: (context, snapshot) {
+                  final media = snapshot.data;
+                  if (media == null) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Loading media…',
+                        style: TextStyle(color: foreground),
+                      ),
+                    );
+                  }
+                  return MediaBubble(
+                    media: media,
+                    width: 250,
+                    onTap: media.kind == MediaKind.video
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) =>
+                                  VideoMessagePage(media: media),
+                            ),
+                          )
+                        : null,
+                  );
+                },
+              ),
+            if (message.body.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                message.body,
+                style: TextStyle(color: foreground, fontSize: 15),
+              ),
+            ],
             const SizedBox(height: 4),
             Text(
               outgoing ? _stateLabel(message.state) : _time(message.sentAt),

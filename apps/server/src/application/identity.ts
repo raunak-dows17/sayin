@@ -192,16 +192,21 @@ export async function upsertProfile(
   database: Database,
   userId: string,
   displayName?: string,
+  avatarMediaId?: string,
 ): Promise<ProfileRecord> {
   const profiles = database.db.entity<ProfileRecord>('profiles');
   const existing = await profiles.list({ where: { userId }, page: { limit: 1 } });
   if (!existing.ok) throw new RawLibError(existing.error.code, existing.error.message);
 
   const now = new Date().toISOString();
+  const previous = existing.data[0];
+  const nextDisplayName = displayName?.trim() ? displayName.slice(0, 80) : previous?.displayName;
+  const nextAvatarMediaId = avatarMediaId ?? previous?.avatarMediaId;
   const record: ProfileRecord = {
     userId,
-    ...(displayName ? { displayName: displayName.slice(0, 80) } : {}),
-    createdAt: existing.data[0]?.createdAt ?? now,
+    ...(nextDisplayName ? { displayName: nextDisplayName } : {}),
+    ...(nextAvatarMediaId ? { avatarMediaId: nextAvatarMediaId } : {}),
+    createdAt: previous?.createdAt ?? now,
     updatedAt: now,
   };
   if (existing.data[0]) {

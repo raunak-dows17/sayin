@@ -1,10 +1,16 @@
 /// A user visible in the contact list.
 class Contact {
-  const Contact({required this.id, required this.username, this.displayName});
+  const Contact({
+    required this.id,
+    required this.username,
+    this.displayName,
+    this.avatarMediaId,
+  });
 
   final String id;
   final String username;
   final String? displayName;
+  final String? avatarMediaId;
 
   String get label => displayName?.isNotEmpty == true ? displayName! : username;
 }

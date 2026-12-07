@@ -11,8 +11,10 @@ import { rawlyHandler } from 'raw_lib/rawly';
 import { createRawlySseHandler } from 'raw_lib/rawly/sse';
 import type { AppConfig } from '../../config/env.js';
 import type { Database } from '../../infrastructure/db.js';
+import type { MediaStorage } from '../../infrastructure/media-storage.js';
 import { createAuthRouter } from './auth.routes.js';
 import { mountFetchHandler } from './fetch-adapter.js';
+import { createMediaRouter } from './media.routes.js';
 
 export type CreateAppOptions = {
   rawly: Rawly;
@@ -22,6 +24,7 @@ export type CreateAppOptions = {
   database?: Database;
   redis?: Redis;
   notifications?: RawlyNotificationHub;
+  mediaStorage?: MediaStorage;
 };
 
 export function createApp({
@@ -32,6 +35,7 @@ export function createApp({
   database,
   redis,
   notifications,
+  mediaStorage,
 }: CreateAppOptions): Express {
   const app = express();
 
@@ -109,6 +113,9 @@ export function createApp({
 
   if (auth && database) {
     app.use('/api/auth', express.json({ limit: '64kb' }), createAuthRouter({ auth, database }));
+  }
+  if (auth && database && mediaStorage) {
+    app.use('/api/media', createMediaRouter({ auth, database, storage: mediaStorage }));
   }
 
   // Mount the Web-standard raw_lib handlers before any JSON body parser so the

@@ -12,6 +12,8 @@ import 'package:sayin/features/chat/presentation/safety_page.dart';
 import 'package:sayin/features/contacts/presentation/add_contact_page.dart';
 import 'package:sayin/features/contacts/presentation/contacts_page.dart';
 import 'package:sayin/features/health/presentation/home_page.dart';
+import 'package:sayin/features/profile/presentation/profile_page.dart';
+import 'package:sayin/features/security/presentation/security_page.dart';
 
 RawRouter buildAppRouter(RawScope scope) {
   final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
@@ -48,6 +50,14 @@ RawRouter buildAppRouter(RawScope scope) {
       RawRoute(
         path: '/safety',
         builder: (context, match) => const SafetyPage(),
+      ),
+      RawRoute(
+        path: '/security',
+        builder: (context, match) => const SecurityPage(),
+      ),
+      RawRoute(
+        path: '/profile',
+        builder: (context, match) => const ProfilePage(),
       ),
     ],
     notFoundBuilder: (context) => Scaffold(

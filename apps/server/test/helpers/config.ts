@@ -10,6 +10,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     authSecret: 'test-auth-secret-at-least-16-bytes-long',
     corsOrigins: [],
     relayTtlSeconds: 3600,
+    mediaDir: 'data/test-media',
     ...overrides,
   };
 }

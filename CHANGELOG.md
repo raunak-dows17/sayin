@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 — media, profiles, and user-facing privacy
+
+### Added
+
+- Encrypted chat media: one-off AES-256-GCM keys, authenticated multipart upload, and the key carried
+  only inside the encrypted message envelope.
+- Media service with local file storage, Postgres metadata, owner/recipient authorization, and
+  25 MB limits.
+- Decrypted chat media stored in SQLCipher collections and rendered as photos or playable videos.
+- Profile photos and display-name editing through `Profile:update`, with contact-only avatar access.
+- Contact avatars loaded through the media gateway and cached in encrypted local storage.
+- A plain-language **Privacy & security** screen for normal users.
+- A user-facing home screen that explains E2EE, local history, verification, and private media without
+  exposing implementation details.
+- `docs/raw-lib-usage.md` documenting every server and Flutter integration point.
+- Server media application and HTTP-route tests; Flutter media crypto, storage, and chat tests.
+
+### Changed
+
+- The app UI no longer mentions `raw_lib`, Rawly, SQLCipher, or protocol details.
+- SQLCipher document size allows media up to the configured mobile limit.
+
 ## 0.5.0 — realtime notifications
 
 ### Added

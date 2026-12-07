@@ -94,6 +94,7 @@ class RawContactRepository implements ContactRepository {
             id: json['id']?.toString() ?? '',
             username: json['username']?.toString() ?? '',
             displayName: json['displayName']?.toString(),
+            avatarMediaId: json['avatarMediaId']?.toString(),
           ),
     ];
   }

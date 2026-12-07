@@ -14,6 +14,7 @@ export type DeviceRecord = {
 export type ProfileRecord = {
   userId: string;
   displayName?: string;
+  avatarMediaId?: string;
   createdAt: string;
   updatedAt: string;
 };

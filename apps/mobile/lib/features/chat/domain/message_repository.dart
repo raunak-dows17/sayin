@@ -41,6 +41,10 @@ class LocalMessage {
     required this.sentAt,
     required this.direction,
     required this.state,
+    this.mediaId,
+    this.mediaMime,
+    this.mediaKind,
+    this.mediaSize,
   });
 
   final String id;
@@ -51,6 +55,12 @@ class LocalMessage {
   final DateTime sentAt;
   final MessageDirection direction;
   final MessageState state;
+  final String? mediaId;
+  final String? mediaMime;
+  final String? mediaKind;
+  final int? mediaSize;
+
+  bool get hasMedia => mediaId != null;
 
   LocalMessage copyWith({MessageState? state}) => LocalMessage(
     id: id,
@@ -61,6 +71,10 @@ class LocalMessage {
     sentAt: sentAt,
     direction: direction,
     state: state ?? this.state,
+    mediaId: mediaId,
+    mediaMime: mediaMime,
+    mediaKind: mediaKind,
+    mediaSize: mediaSize,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -72,6 +86,10 @@ class LocalMessage {
     'sentAt': sentAt.toUtc().toIso8601String(),
     'direction': direction.name,
     'state': state.name,
+    'mediaId': mediaId,
+    'mediaMime': mediaMime,
+    'mediaKind': mediaKind,
+    'mediaSize': mediaSize,
   };
 
   factory LocalMessage.fromJson(Object? json) {
@@ -90,6 +108,10 @@ class LocalMessage {
           DateTime.now().toUtc(),
       direction: MessageDirection.parse(data['direction']),
       state: MessageState.parse(data['state']),
+      mediaId: data['mediaId']?.toString(),
+      mediaMime: data['mediaMime']?.toString(),
+      mediaKind: data['mediaKind']?.toString(),
+      mediaSize: (data['mediaSize'] as num?)?.toInt(),
     );
   }
 }

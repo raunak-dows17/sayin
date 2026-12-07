@@ -29,10 +29,10 @@ void main() {
     expect(find.text('Private by design.'), findsOneWidget);
     expect(find.text('Not checked yet'), findsOneWidget);
 
-    await tester.tap(find.text('Check backend'));
+    await tester.tap(find.byTooltip('Check connection'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Relay is online'), findsOneWidget);
-    expect(find.textContaining('fake-relay'), findsOneWidget);
+    expect(find.text('You are connected'), findsOneWidget);
+    expect(find.text('New messages can arrive in real time.'), findsOneWidget);
   });
 }

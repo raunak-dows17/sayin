@@ -18,6 +18,7 @@ export type ContactUser = {
   id: string;
   username: string;
   displayName?: string;
+  avatarMediaId?: string;
 };
 
 export type ContactSnapshot = {
@@ -38,6 +39,7 @@ function snapshotEntry(user: PublicUser, profile?: ProfileRecord): ContactUser {
     id: user.id,
     username: user.username ?? user.email ?? user.id,
     ...(profile?.displayName ? { displayName: profile.displayName } : {}),
+    ...(profile?.avatarMediaId ? { avatarMediaId: profile.avatarMediaId } : {}),
   };
 }
 

@@ -41,6 +41,7 @@ install and stored in secure storage.
 | `Device:register` | action | upsert public device keys and key backup |
 | `KeyBackup:get` | read | fetch the opaque encrypted key backup |
 | `KeyBackup:put` | action | replace the encrypted key backup |
+| `Profile:update` | action | update `displayName` and/or `avatarMediaId` |
 | `User:search` | read | search by username prefix or exact email |
 | `Contact:list` | read | accepted/incoming/outgoing/blocked contacts |
 | `Contact:request` | action | request by `userId`, `username`, or `email` |
@@ -85,6 +86,24 @@ that matches the authenticated device, and at least one wrap for an active
 recipient device. `Relay:pending` is a read: the client stores and decrypts
 each envelope, then calls `Relay:ack`. The frozen wire vector is
 [`test-vectors/envelope-v1.json`](../packages/contracts/test-vectors/envelope-v1.json).
+
+## Media
+
+Media uploads are multipart requests and use the normal bearer token plus
+`x-device-id` header.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/media` | upload one file with fields `kind` (`avatar`/`chat`), `mimeType`, and for chat `recipientUserId` |
+| GET | `/api/media/:id` | download an avatar or an authorized chat attachment |
+
+- Chat media must be encrypted by the client; the server stores opaque bytes.
+- Chat media is visible to the owner and the named recipient. Avatars are
+  visible to the owner and accepted contacts.
+- Limits: 5 MB avatars, 25 MB chat media. The mobile app currently limits a
+  single attachment to 12 MB.
+- `MEDIA_DIR` selects local blob storage. Replace it with object storage for a
+  multi-instance deployment.
 
 ## Streaming
 

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raw_lib/raw_lib.dart';
 
@@ -15,6 +17,8 @@ import 'package:sayin/features/chat/domain/peer_trust.dart';
 import 'package:sayin/features/chat/domain/relay_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
+import 'package:sayin/features/media/data/media_crypto.dart';
+import 'package:sayin/features/media/domain/media.dart';
 
 class MemoryKeyStore implements IdentityKeyStore {
   final Map<String, String> values = <String, String>{};
@@ -85,6 +89,54 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<Account?> restore() async => null;
+}
+
+class FakeMediaRepository implements MediaRepository {
+  final Map<String, LocalMedia> values = <String, LocalMedia>{};
+
+  @override
+  Future<void> delete(String id) async => values.remove(id);
+
+  @override
+  Future<LocalMedia?> get(String id) async => values[id];
+
+  @override
+  Future<void> save(LocalMedia media) async => values[media.id] = media;
+}
+
+class FakeMediaGateway implements MediaGateway {
+  final List<Uint8List> uploads = <Uint8List>[];
+  final Map<String, Uint8List> remote = <String, Uint8List>{};
+  int _next = 0;
+
+  @override
+  Future<Uint8List> download(String mediaId) async {
+    final value = remote[mediaId];
+    if (value == null) throw StateError('missing media');
+    return value;
+  }
+
+  @override
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    final id = 'avatar-${_next++}';
+    remote[id] = bytes;
+    return id;
+  }
+
+  @override
+  Future<String> uploadChatMedia({
+    required Uint8List ciphertext,
+    required String mimeType,
+    required String recipientUserId,
+  }) async {
+    final id = 'media-${_next++}';
+    uploads.add(ciphertext);
+    remote[id] = ciphertext;
+    return id;
+  }
 }
 
 class FakeTrustRepository implements PeerTrustRepository {
@@ -177,6 +229,8 @@ Future<ChatStore> buildStore({
   required AuthStore auth,
   required PublicDevice device,
   required FakeRelay relay,
+  FakeMediaRepository? mediaRepository,
+  FakeMediaGateway? mediaApi,
 }) async {
   return ChatStore(
     repository: repository,
@@ -186,6 +240,9 @@ Future<ChatStore> buildStore({
     envelopes: EnvelopeService(),
     safetyNumbers: SafetyNumberService(),
     trustRepository: FakeTrustRepository(),
+    mediaRepository: mediaRepository ?? FakeMediaRepository(),
+    mediaApi: mediaApi ?? FakeMediaGateway(),
+    mediaCrypto: MediaCryptoService(),
     auth: auth,
   );
 }
@@ -347,6 +404,9 @@ void main() {
         envelopes: EnvelopeService(),
         safetyNumbers: SafetyNumberService(),
         trustRepository: trustRepository,
+        mediaRepository: FakeMediaRepository(),
+        mediaApi: FakeMediaGateway(),
+        mediaCrypto: MediaCryptoService(),
         auth: auth,
       );
       await store.open(const Contact(id: 'bob', username: 'bob'));
@@ -383,6 +443,98 @@ void main() {
       expect(relay.sent, hasLength(1));
     },
   );
+
+  test('encrypts and stores an outgoing photo', () async {
+    final relay = FakeRelay();
+    final mediaRepository = FakeMediaRepository();
+    final mediaApi = FakeMediaGateway();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+      mediaRepository: mediaRepository,
+      mediaApi: mediaApi,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    final original = Uint8List.fromList(<int>[1, 2, 3, 4, 5]);
+    await store.sendMedia(bytes: original, mimeType: 'image/png');
+
+    final message = store.messages.value.single;
+    expect(message.mediaId, 'media-0');
+    expect(message.mediaMime, 'image/png');
+    expect(message.mediaSize, original.length);
+    expect(mediaApi.uploads, hasLength(1));
+    expect(mediaRepository.values['media-0']?.bytes, original);
+    expect(relay.sent, hasLength(1));
+
+    final envelope = MessageEnvelope.fromJson(relay.sent.single);
+    final opened = await EnvelopeService().openPayload(
+      envelope: envelope,
+      recipientUserId: 'bob',
+      recipient: recipient,
+      senderSigningPublicKey: sender.signingPublicKey,
+    );
+    expect(opened.type, 'media');
+  });
+
+  test('downloads, decrypts, and stores incoming media', () async {
+    final relay = FakeRelay();
+    final mediaRepository = FakeMediaRepository();
+    final mediaApi = FakeMediaGateway();
+    final crypto = MediaCryptoService();
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+      mediaRepository: mediaRepository,
+      mediaApi: mediaApi,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+
+    final original = Uint8List.fromList(<int>[9, 8, 7, 6]);
+    final encrypted = await crypto.encrypt(original);
+    mediaApi.remote['incoming-media'] = encrypted.ciphertext;
+    final attachment = MediaAttachment(
+      id: 'incoming-media',
+      kind: MediaKind.image,
+      mimeType: 'image/jpeg',
+      size: original.length,
+      key: encrypted.key,
+      nonce: encrypted.nonce,
+      mac: encrypted.mac,
+    );
+    final incoming = await EnvelopeService().sealPayload(
+      sender: recipient,
+      senderUserId: 'bob',
+      recipients: <RecipientDevice>[
+        RecipientDevice(
+          userId: 'alice',
+          deviceId: sender.deviceId,
+          agreementPublicKey: sender.agreementPublicKey,
+        ),
+      ],
+      payload: <String, dynamic>{
+        'type': 'media',
+        'body': 'look',
+        'media': attachment.toJson(),
+      },
+      id: 'incoming-media-message',
+      sentAt: DateTime.utc(2026, 1, 3),
+    );
+    relay.queued.add(incoming.toJson());
+
+    await store.syncIncoming();
+
+    final message = store.messages.value.single;
+    expect(message.mediaId, 'incoming-media');
+    expect(message.body, 'look');
+    expect(mediaRepository.values['incoming-media']?.bytes, original);
+    expect(relay.acknowledged, <String>['incoming-media-message']);
+  });
 
   test('keeps an offline message pending and flushes the outbox', () async {
     final relay = FakeRelay()..online = false;

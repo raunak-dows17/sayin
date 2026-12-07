@@ -168,14 +168,17 @@ class OpenedMessage {
     required this.chatId,
     required this.senderUserId,
     required this.sentAt,
-    required this.body,
+    required this.payload,
   });
 
   final String id;
   final String chatId;
   final String senderUserId;
   final String sentAt;
-  final String body;
+  final Map<String, dynamic> payload;
+
+  String get type => payload['type']?.toString() ?? 'text';
+  String get body => payload['body']?.toString() ?? '';
 }
 
 /// Creates and opens Sayin v1 message envelopes.
@@ -199,6 +202,24 @@ class EnvelopeService {
     required String plaintext,
     String? id,
     DateTime? sentAt,
+  }) {
+    return sealPayload(
+      sender: sender,
+      senderUserId: senderUserId,
+      recipients: recipients,
+      payload: <String, dynamic>{'type': 'text', 'body': plaintext},
+      id: id,
+      sentAt: sentAt,
+    );
+  }
+
+  Future<MessageEnvelope> sealPayload({
+    required DeviceIdentity sender,
+    required String senderUserId,
+    required List<RecipientDevice> recipients,
+    required Map<String, dynamic> payload,
+    String? id,
+    DateTime? sentAt,
   }) async {
     if (recipients.isEmpty) {
       throw const RawLibException(
@@ -216,9 +237,7 @@ class EnvelopeService {
     final contentKey = _randomBytes(32);
     final aes = AesGcm.with256bits();
     final payloadBox = await aes.encrypt(
-      utf8.encode(
-        jsonEncode(<String, dynamic>{'type': 'text', 'body': plaintext}),
-      ),
+      utf8.encode(jsonEncode(payload)),
       secretKey: SecretKey(contentKey),
       nonce: aes.newNonce(),
       aad: utf8.encode(
@@ -319,6 +338,27 @@ class EnvelopeService {
     required DeviceIdentity recipient,
     required String senderSigningPublicKey,
   }) async {
+    final opened = await openPayload(
+      envelope: envelope,
+      recipientUserId: recipientUserId,
+      recipient: recipient,
+      senderSigningPublicKey: senderSigningPublicKey,
+    );
+    if (opened.payload['body'] is! String) {
+      throw const RawLibException(
+        code: 'DECODE_ERROR',
+        message: 'Message payload is invalid',
+      );
+    }
+    return opened;
+  }
+
+  Future<OpenedMessage> openPayload({
+    required MessageEnvelope envelope,
+    required String recipientUserId,
+    required DeviceIdentity recipient,
+    required String senderSigningPublicKey,
+  }) async {
     final signingPublic = SimplePublicKey(
       base64Decode(senderSigningPublicKey),
       type: KeyPairType.ed25519,
@@ -403,7 +443,7 @@ class EnvelopeService {
       ),
     );
     final json = asJson(jsonDecode(utf8.decode(payload)));
-    if (json == null || json['body'] is! String) {
+    if (json == null) {
       throw const RawLibException(
         code: 'DECODE_ERROR',
         message: 'Message payload is invalid',
@@ -414,7 +454,7 @@ class EnvelopeService {
       chatId: envelope.chatId,
       senderUserId: envelope.sender.userId,
       sentAt: envelope.sentAt,
-      body: json['body'] as String,
+      payload: json,
     );
   }
 

@@ -8,6 +8,7 @@ import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
+import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 class ChatsPage extends StatefulWidget {
   const ChatsPage({super.key});
@@ -104,13 +105,9 @@ class _ChatsPageState extends State<ChatsPage> {
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: theme.colorScheme.secondaryContainer,
-                    foregroundColor: theme.colorScheme.onSecondaryContainer,
-                    child: Text(
-                      contact.label.characters.first.toUpperCase(),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                  leading: ContactAvatar(
+                    label: contact.label,
+                    mediaId: contact.avatarMediaId,
                   ),
                   title: Text(contact.label),
                   subtitle: Text(

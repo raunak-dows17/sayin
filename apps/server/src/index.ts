@@ -7,6 +7,7 @@ import { createRawlyWebSocketServer } from 'raw_lib/rawly/ws';
 import { loadConfig } from './config/env.js';
 import { createSayinAuth } from './infrastructure/auth.js';
 import { createDatabase } from './infrastructure/db.js';
+import { FileMediaStorage } from './infrastructure/media-storage.js';
 import { RedisPresenceService } from './infrastructure/presence.js';
 import { createRedis, RedisRelayQueue } from './infrastructure/redis.js';
 import { RedisTypingService } from './infrastructure/typing.js';
@@ -21,6 +22,7 @@ const redis = createRedis(config.redisUrl);
 await redis.connect();
 await redis.ping();
 const auth = createSayinAuth(database, config.authSecret);
+const mediaStorage = new FileMediaStorage(config.mediaDir);
 const notifications = new RawlyNotificationHub({
   authorize: (channel, context) =>
     !context || (context.user != null && channel === SAYIN_CHANNELS.user(context.user.id)),
@@ -41,6 +43,7 @@ const app = createApp({
   config,
   logger,
   notifications,
+  mediaStorage,
 });
 const server = createServer(app);
 const websocket = await createRawlyWebSocketServer({

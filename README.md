@@ -3,9 +3,9 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M5–M6 — realtime verified messaging**. E2EE envelopes, local SQLCipher history, the Redis
-> ciphertext queue, queued receive/ack, receipts, typing, safety numbers, and WebSocket notifications
-> are in place. Background push, group chats, and ratcheting remain future work.
+> Status: **M6 — private messaging with media**. E2EE text, encrypted photos/videos, local SQLCipher
+> history, the Redis ciphertext queue, receipts, typing, safety numbers, realtime notifications, and
+> profile photos are in place. Background push, group chats, and ratcheting remain future work.
 
 ## Why this project
 
@@ -48,6 +48,7 @@ packages/
 docs/
   architecture.md
   security.md
+  raw-lib-usage.md
   adr/
 ```
 
@@ -123,6 +124,8 @@ CI runs both stacks, plus the pub.dev publish dry run for the app skeleton.
 - SQLCipher for local history; the database key lives in platform secure storage.
 - The server never persists plaintext messages or chat history; Redis holds ciphertext only with a
   TTL for offline delivery.
+- Chat media is encrypted on-device before upload; the server stores opaque blobs. Profile photos are
+  access-controlled to accepted contacts but are not end-to-end encrypted in v1.
 - One active device in v1. A new device restores the identity from the encrypted backup but starts
   with empty local history.
 - Metadata is visible to the server: account identifiers, contact graph, devices, timestamps, and
@@ -141,13 +144,18 @@ See [`docs/security.md`](docs/security.md) for the full model and limitations, a
 | **M3** | E2EE envelope, known-answer vectors, local message store |
 | **M4** | Redis relay queue, pending/ack, receipts, reconnect |
 | **M5** | Chat list, conversation, typing, read state, settings, safety numbers |
-| **M6** | Threat model, E2E tests, hardening, demo, benchmarks |
+| **M6** | Realtime notifications, encrypted media, profile photos, privacy UI |
+| **M7** | Push/background delivery, group chats, ratcheting, threat model, benchmarks |
 
 ## `raw_lib` notes
 
 The mobile app pins a public `raw_lib` revision in `pubspec.yaml`; local development uses the
 gitignored `pubspec_overrides.yaml` to point at the sibling checkout. The server uses the published
 `raw_lib` package. This keeps CI reproducible while letting us test fixes immediately.
+
+See [`docs/raw-lib-usage.md`](docs/raw-lib-usage.md) for the full map of server and Flutter
+integration points, and for the boundary rule that keeps `raw_lib` out of feature UI and domain
+code.
 
 Engineering findings from exercising `raw_lib` are kept in a private, gitignored log
 (`docs/internal/`). They will be turned into upstream fixes and regression tests without being

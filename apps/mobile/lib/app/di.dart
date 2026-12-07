@@ -24,6 +24,12 @@ import 'package:sayin/features/contacts/presentation/contacts_store.dart';
 import 'package:sayin/features/health/data/rawly_system_repository.dart';
 import 'package:sayin/features/health/domain/system_repository.dart';
 import 'package:sayin/features/health/presentation/home_store.dart';
+import 'package:sayin/features/media/data/media_api.dart';
+import 'package:sayin/features/media/data/media_crypto.dart';
+import 'package:sayin/features/media/data/raw_media_repository.dart';
+import 'package:sayin/features/media/domain/media.dart';
+import 'package:sayin/features/profile/data/raw_profile_repository.dart';
+import 'package:sayin/features/profile/domain/profile_repository.dart';
 
 /// Builds the root dependency graph.
 ///
@@ -46,6 +52,10 @@ RawScope createAppScope({
   final deviceDirectory = RawDeviceDirectory(client: authRepository.client);
   final relayRepository = RawRelayRepository(client: authRepository.client);
   final trustRepository = RawPeerTrustRepository(database: database);
+  final mediaRepository = RawMediaRepository(database: database);
+  final mediaApi = MediaApi(client: authRepository.client);
+  final mediaCrypto = MediaCryptoService();
+  final profileRepository = RawProfileRepository(client: authRepository.client);
   final envelopes = EnvelopeService();
   final safetyNumbers = SafetyNumberService();
 
@@ -62,6 +72,10 @@ RawScope createAppScope({
     ..put<EnvelopeService>(envelopes, dispose: false)
     ..put<PeerTrustRepository>(trustRepository, dispose: false)
     ..put<SafetyNumberService>(safetyNumbers, dispose: false)
+    ..put<MediaRepository>(mediaRepository, dispose: false)
+    ..put<MediaGateway>(mediaApi, dispose: false)
+    ..put<MediaCryptoService>(mediaCrypto, dispose: false)
+    ..put<ProfileRepository>(profileRepository, dispose: false)
     ..putLazy<AuthStore>(
       (scope) => AuthStore(
         repository: scope.read<AuthRepository>(),
@@ -88,6 +102,9 @@ RawScope createAppScope({
         envelopes: scope.read<EnvelopeService>(),
         safetyNumbers: scope.read<SafetyNumberService>(),
         trustRepository: scope.read<PeerTrustRepository>(),
+        mediaRepository: scope.read<MediaRepository>(),
+        mediaApi: scope.read<MediaGateway>(),
+        mediaCrypto: scope.read<MediaCryptoService>(),
         live: scope.read<LiveGateway>(),
         auth: scope.read<AuthStore>(),
       ),

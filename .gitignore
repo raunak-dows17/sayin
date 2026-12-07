@@ -34,6 +34,10 @@ apps/mobile/pubspec.lock
 # Internal engineering notes: not part of the open-source repository.
 docs/internal/
 
+# Local media blobs
+/data/
+/apps/server/data/
+
 # Local databases / caches
 *.sqlite
 *.sqlite-journal

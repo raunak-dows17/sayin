@@ -163,6 +163,34 @@ Notification signals are hints, not message transport. The Redis queue and
 pending/ack remain the source of truth, so a dropped socket or notification
 cannot lose a message. A five-second poll covers reconnects and older clients.
 
+## Media path
+
+```text
+Chat media send
+  picker bytes
+    ├─ validate size/type
+    ├─ AES-256-GCM encrypt with a one-off key
+    ├─ upload ciphertext to POST /api/media (kind=chat, recipient)
+    ├─ seal the media key/nonce/mac inside the message envelope
+    ├─ SQLCipher media collection (plaintext bytes, encrypted at rest)
+    └─ Relay:send
+
+Chat media receive
+  encrypted envelope
+    ├─ download ciphertext from GET /api/media/:id
+    ├─ decrypt with the key from the envelope payload
+    ├─ save plaintext bytes in SQLCipher
+    └─ render image or play video
+
+Profile photo
+  picker → upload plaintext image (kind=avatar)
+    → Profile:update avatarMediaId
+    → accepted contacts fetch through GET /api/media/:id
+```
+
+Chat media is E2EE. Profile photos are access-controlled but intentionally not
+E2EE in v1, because they must be readable by every accepted contact.
+
 ## Persistence boundaries
 
 | Data | Location | Server-readable |
@@ -174,7 +202,9 @@ cannot lose a message. A five-second poll covers reconnects and older clients.
 | Presence, typing | Redis, TTL | yes |
 | Realtime notifications | in-memory hub | hint only |
 | Offline envelope queue | Redis, TTL | ciphertext only |
-| Chats, messages, unread state, contact trust | Flutter SQLCipher | no |
+| Chats, messages, media bytes, unread state, contact trust | Flutter SQLCipher | no |
+| Media metadata and opaque chat blobs | Postgres + `MEDIA_DIR` | ciphertext only for chat |
+| Profile photos | `MEDIA_DIR` | yes, access-controlled |
 | Message content | E2EE payload | no |
 
 ## Platform strategy
