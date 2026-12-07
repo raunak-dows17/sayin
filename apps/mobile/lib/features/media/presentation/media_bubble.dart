@@ -2,14 +2,12 @@
 // ignore_for_file: deprecated_member_use, migrate_design_widgets
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sayin/features/media/domain/media.dart';
 import 'package:video_player/video_player.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
 
 class MediaBubble extends StatelessWidget {
   const MediaBubble({
@@ -67,8 +65,8 @@ class _VideoPreview extends StatefulWidget {
 }
 
 class _VideoPreviewState extends State<_VideoPreview> {
+  VideoPlayerController? _controller;
   File? _file;
-  Uint8List? _thumbnail;
   bool _loading = true;
 
   @override
@@ -84,16 +82,21 @@ class _VideoPreviewState extends State<_VideoPreview> {
         '${directory.path}/sayin-preview-${widget.media.id}.mp4',
       );
       await file.writeAsBytes(widget.media.bytes, flush: true);
-      final thumbnail = await VideoThumbnail.thumbnailData(
-        video: file.path,
-        imageFormat: ImageFormat.JPEG,
-        maxWidth: 500,
-        quality: 70,
+      final controller = VideoPlayerController.file(
+        file,
+        videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
       );
-      if (!mounted) return;
+      await controller.initialize();
+      await controller.setVolume(0);
+      await controller.seekTo(Duration.zero);
+      await controller.pause();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
       setState(() {
         _file = file;
-        _thumbnail = thumbnail;
+        _controller = controller;
         _loading = false;
       });
     } on Object {
@@ -103,6 +106,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
 
   @override
   void dispose() {
+    unawaited(_controller?.dispose() ?? Future<void>.value());
     final file = _file;
     if (file != null && file.existsSync()) {
       unawaited(file.delete().catchError((_) => file));
@@ -113,7 +117,7 @@ class _VideoPreviewState extends State<_VideoPreview> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final thumbnail = _thumbnail;
+    final controller = _controller;
     return GestureDetector(
       onTap:
           widget.onTap ??
@@ -130,8 +134,15 @@ class _VideoPreviewState extends State<_VideoPreview> {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              if (thumbnail != null)
-                Image.memory(thumbnail, fit: BoxFit.cover)
+              if (controller != null && controller.value.isInitialized)
+                FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: controller.value.size.width,
+                    height: controller.value.size.height,
+                    child: VideoPlayer(controller),
+                  ),
+                )
               else
                 DecoratedBox(
                   decoration: BoxDecoration(

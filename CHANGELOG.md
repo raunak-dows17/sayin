@@ -7,7 +7,7 @@
 - Last-seen timestamps alongside online presence; the chat header now shows online, last seen, or
   typing state under the contact name.
 - Contact profile sheet from the chat avatar or name, with safety-number and message actions.
-- Full-screen image viewer for chat photos and generated video thumbnails before playback.
+- Full-screen image viewer for chat photos and paused first-frame video previews before playback.
 - Voice messages: hold-free microphone recording, encrypted upload, and inline playback.
 - Sent, delivered, and read ticks on outgoing messages.
 - Per-chat local settings with a PIN-based chat lock, mute flag, and locked-chat preview masking.
