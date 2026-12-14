@@ -1,0 +1,8 @@
+# Local development only. This file is gitignored.
+#
+# In CI and for a clean checkout, pubspec.yaml uses the pinned public git
+# revision of raw_lib. During development we point at the sibling checkout so
+# fixes can be tested immediately.
+dependency_overrides:
+  raw_lib:
+    path: ../../../raw_lib_flutter
