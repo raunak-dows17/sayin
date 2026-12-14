@@ -3,7 +3,7 @@
 **End-to-end encrypted, local-first chat.** Flutter on iOS and Android, Node + Express on the
 server, and [`raw_lib`](https://www.npmjs.com/package/raw_lib) on both sides.
 
-> Status: **M8 — realtime chat controls**. E2EE text, encrypted photos, videos, and voice messages,
+> Status: **M7 complete — v1 hardening**. E2EE text, encrypted photos, videos, and voice messages,
 > per-device double ratchet, local SQLCipher history, the Redis ciphertext queue, receipts, typing,
 > safety numbers, realtime notifications, presence/last seen, profile photos, notes-to-self, chat
 > locks, and privacy switches are in place. Background push and group chats remain future work.
@@ -108,8 +108,8 @@ flutter run --dart-define=SAYIN_API_URL=http://127.0.0.1:3000  # iOS simulator
 
 Register on the login screen. The client generates an Ed25519 + X25519 identity, seals it with an
 Argon2id-derived backup key, registers the device, and opens the SQLCipher database. The home screen
-calls `System:ping` over Rawly HTTP and shows the relay status. The server also mounts a Rawly
-WebSocket endpoint at `/rawly/ws`.
+lists local conversations and shows a Live/Offline socket pill; messages sync on notifications,
+socket reconnect, and app resume. The server also mounts a Rawly WebSocket endpoint at `/rawly/ws`.
 
 ## Tests
 
@@ -124,7 +124,7 @@ flutter analyze --fatal-infos
 flutter test
 ```
 
-CI runs both stacks, plus the pub.dev publish dry run for the app skeleton.
+CI runs both stacks and builds a debug Android APK.
 
 ## Security model (summary)
 
@@ -162,9 +162,9 @@ See [`docs/security.md`](docs/security.md) for the full model and limitations, a
 
 ## `raw_lib` notes
 
-The mobile app pins a public `raw_lib` revision in `pubspec.yaml`; local development uses the
+The mobile app depends on the published `raw_lib` package (`^2.3.0`); local development uses the
 gitignored `pubspec_overrides.yaml` to point at the sibling checkout. The server uses the published
-`raw_lib` package. This keeps CI reproducible while letting us test fixes immediately.
+npm `raw_lib` package. This keeps CI reproducible while letting us test fixes immediately.
 
 See [`docs/raw-lib-usage.md`](docs/raw-lib-usage.md) for the full map of server and Flutter
 integration points, and for the boundary rule that keeps `raw_lib` out of feature UI and domain

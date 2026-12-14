@@ -45,7 +45,7 @@ future web/desktop transport swap local to the data layer.
 ## Local development and releases
 
 - The server uses the published `raw_lib` npm package.
-- The Flutter app pins a public git revision in `pubspec.yaml`. During local
+- The Flutter app depends on the published `raw_lib` package (`^2.3.0`). During local
   development, the gitignored `pubspec_overrides.yaml` points at the sibling
   checkout so upstream fixes can be tested immediately.
 - Upstream findings are tracked privately in `docs/internal/` until they are

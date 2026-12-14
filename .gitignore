@@ -15,6 +15,7 @@ node_modules/
 dist/
 coverage/
 *.log
+package-lock.json
 
 # Flutter / Dart
 .dart_tool/

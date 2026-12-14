@@ -108,7 +108,8 @@ Contacts page
 Server
   ├─ connections entity: sorted user pair + pending/accepted/blocked
   ├─ Redis presence:presence:<userId> with TTL
-  └─ Presence:watch polls accepted contacts every PRESENCE_POLL_MS
+  ├─ offline → online transition pushes a presence notification
+  └─ Presence:watch polls accepted contacts every PRESENCE_POLL_MS as a fallback
 ```
 
 Contact connections are the only social graph stored server-side. Presence

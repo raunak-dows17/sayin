@@ -52,6 +52,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     (nodeEnv === 'production'
       ? required(env, 'AUTH_SECRET')
       : 'sayin-development-auth-secret-change-me');
+  if (nodeEnv === 'production' && authSecret.length < 32) {
+    throw new Error('AUTH_SECRET must be at least 32 characters in production');
+  }
 
   return {
     nodeEnv,

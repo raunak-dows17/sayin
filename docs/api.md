@@ -21,7 +21,7 @@ All auth responses use the `raw_lib` shape:
 | POST | `/api/auth/register` | `{ email, username, password, displayName?, device?, keyBackup? }` |
 | POST | `/api/auth/login` | `{ identifier, password }` — identifier is email or username |
 | POST | `/api/auth/refresh` | `{ refreshToken }` |
-| POST | `/api/auth/logout` | `{ refreshToken }` |
+| POST | `/api/auth/logout` | `{ refreshToken }` — server-side revocation; the app has no sign-out |
 | GET | `/api/auth/me` | bearer token; returns `{ user, session }` |
 
 A device sends `x-device-id` on every request. The id is generated once per
@@ -42,7 +42,7 @@ install and stored in secure storage.
 | `KeyBackup:get` | read | fetch the opaque encrypted key backup |
 | `KeyBackup:put` | action | replace the encrypted key backup |
 | `Profile:update` | action | update `displayName` and/or `avatarMediaId` |
-| `User:search` | read | search by username prefix or exact email |
+| `User:search` | read | case-insensitive match across username, email, and display name |
 | `Contact:list` | read | accepted/incoming/outgoing/blocked contacts |
 | `Contact:request` | action | request by `userId`, `username`, or `email` |
 | `Contact:accept` | action | accept an incoming request |
@@ -107,6 +107,9 @@ Media uploads are multipart requests and use the normal bearer token plus
   `sayin-media` volume at `/data/media`.
 - Chat media is visible to the owner and the named recipient. Avatars are
   visible to the owner and accepted contacts.
+- Avatars must be one of the raster image types PNG, JPEG, WebP, GIF, HEIC, or
+  AVIF. Downloads set `X-Content-Type-Options: nosniff` and a sandboxed CSP;
+  chat media is served as `application/octet-stream`.
 - Limits: 5 MB avatars, 25 MB chat media. The mobile app currently limits a
   single attachment to 12 MB.
 - `MEDIA_DIR` selects local blob storage. Replace it with object storage for a

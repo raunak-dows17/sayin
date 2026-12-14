@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — build and repository verification
+
+### Security
+
+- Production refuses an `AUTH_SECRET` shorter than 32 characters.
+
+### Changed
+
+- Removed the stray npm lockfile (the repository uses pnpm) and ignored future ones.
+- README and API docs now describe the published `raw_lib` dependency, current status, CI scope,
+  case-insensitive user search, and media response hardening accurately.
+
 ## Unreleased — UI polish
 
 ### Added
