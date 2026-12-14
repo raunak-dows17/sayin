@@ -42,6 +42,19 @@ class RelayReceipt {
   );
 }
 
+/// One pending poll: deliverable envelopes plus ones to quarantine.
+class RelayBatch {
+  const RelayBatch({
+    this.envelopes = const <Map<String, dynamic>>[],
+    this.dead = const <Map<String, dynamic>>[],
+  });
+
+  final List<Map<String, dynamic>> envelopes;
+
+  /// Envelopes that exceeded the server's delivery attempts. Ack and drop.
+  final List<Map<String, dynamic>> dead;
+}
+
 /// Sends and acknowledges opaque message envelopes and control events.
 abstract interface class RelayRepository {
   Future<void> send({
@@ -49,7 +62,7 @@ abstract interface class RelayRepository {
     required Map<String, dynamic> envelope,
   });
 
-  Future<List<Map<String, dynamic>>> pending({int limit = 50});
+  Future<RelayBatch> pending({int limit = 100});
 
   Future<void> ack(List<String> envelopeIds);
 

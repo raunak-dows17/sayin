@@ -317,4 +317,31 @@ describe('relay', () => {
     );
     expect(notConnected).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
   });
+
+  it('quarantines envelopes after repeated delivery attempts', async () => {
+    const queue = new MemoryRelayQueue();
+    await queue.push(
+      'bob',
+      envelopeFor({
+        id: 'envelope-dead',
+        fromUserId: 'alice',
+        fromDeviceId: 'alice-device',
+        fingerprint: ALICE_FINGERPRINT,
+        toUserId: 'bob',
+        toDeviceId: 'bob-device',
+      }),
+    );
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const pending = await queue.pending('bob', 10, 8);
+      expect(pending.envelopes.map((item) => item.id)).toEqual(['envelope-dead']);
+      expect(pending.dead).toHaveLength(0);
+    }
+
+    const quarantined = await queue.pending('bob', 10, 8);
+    expect(quarantined.envelopes).toHaveLength(0);
+    expect(quarantined.dead.map((item) => item.id)).toEqual(['envelope-dead']);
+    expect(await queue.ack('bob', ['envelope-dead'])).toBe(1);
+    expect((await queue.pending('bob', 10, 8)).dead).toHaveLength(0);
+  });
 });

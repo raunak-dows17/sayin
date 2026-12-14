@@ -7,9 +7,18 @@ const MAX_ENVELOPE_BYTES = 256 * 1024;
 const MAX_WRAPS = 16;
 const MAX_BATCH = 100;
 
+/** How often an envelope may be handed out before it is quarantined. */
+export const MAX_DELIVERY_ATTEMPTS = 8;
+
+export type PendingRelayEnvelopes = {
+  envelopes: MessageEnvelopeV1[];
+  /** Envelopes that exceeded [MAX_DELIVERY_ATTEMPTS]; clients ack and drop. */
+  dead: MessageEnvelopeV1[];
+};
+
 export type RelayQueue = {
   push(userId: string, envelope: MessageEnvelopeV1): Promise<void>;
-  pending(userId: string, limit: number): Promise<MessageEnvelopeV1[]>;
+  pending(userId: string, limit: number, maxAttempts?: number): Promise<PendingRelayEnvelopes>;
   ack(userId: string, envelopeIds: string[]): Promise<number>;
   pushReceipt(userId: string, receipt: RelayReceipt): Promise<void>;
   pendingReceipts(userId: string, limit: number): Promise<RelayReceipt[]>;
@@ -18,7 +27,10 @@ export type RelayQueue = {
 
 /** In-process ciphertext queue for tests and single-instance development. */
 export class MemoryRelayQueue implements RelayQueue {
-  private readonly queues = new Map<string, Map<string, MessageEnvelopeV1>>();
+  private readonly queues = new Map<
+    string,
+    Map<string, { envelope: MessageEnvelopeV1; attempts: number }>
+  >();
   private readonly receipts = new Map<string, Map<string, RelayReceipt>>();
 
   async push(userId: string, envelope: MessageEnvelopeV1): Promise<void> {
@@ -27,11 +39,28 @@ export class MemoryRelayQueue implements RelayQueue {
       queue = new Map();
       this.queues.set(userId, queue);
     }
-    queue.set(envelope.id, envelope);
+    queue.set(envelope.id, { envelope, attempts: 0 });
   }
 
-  async pending(userId: string, limit: number): Promise<MessageEnvelopeV1[]> {
-    return [...(this.queues.get(userId)?.values() ?? [])].slice(0, limit);
+  async pending(
+    userId: string,
+    limit: number,
+    maxAttempts = MAX_DELIVERY_ATTEMPTS,
+  ): Promise<PendingRelayEnvelopes> {
+    const queue = this.queues.get(userId);
+    const envelopes: MessageEnvelopeV1[] = [];
+    const dead: MessageEnvelopeV1[] = [];
+    if (!queue) return { envelopes, dead };
+    for (const entry of queue.values()) {
+      if (envelopes.length + dead.length >= limit) break;
+      entry.attempts += 1;
+      if (entry.attempts > maxAttempts) {
+        dead.push(entry.envelope);
+      } else {
+        envelopes.push(entry.envelope);
+      }
+    }
+    return { envelopes, dead };
   }
 
   async ack(userId: string, envelopeIds: string[]): Promise<number> {
@@ -215,13 +244,13 @@ export async function pendingRelay(
   queue: RelayQueue,
   userId: string,
   input: { limit?: unknown } | null,
-): Promise<{ envelopes: MessageEnvelopeV1[] }> {
+): Promise<PendingRelayEnvelopes> {
   const rawLimit = input?.limit;
   const limit =
     typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit > 0
       ? Math.min(rawLimit, MAX_BATCH)
       : 50;
-  return { envelopes: await queue.pending(userId, limit) };
+  return queue.pending(userId, limit, MAX_DELIVERY_ATTEMPTS);
 }
 
 export async function ackRelay(

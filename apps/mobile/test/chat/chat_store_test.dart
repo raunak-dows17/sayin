@@ -169,6 +169,7 @@ class FakeDirectory implements DeviceDirectory {
 class FakeRelay implements RelayRepository {
   final List<Map<String, dynamic>> sent = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> queued = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> dead = <Map<String, dynamic>>[];
   final List<RelayReceipt> receipts = <RelayReceipt>[];
   final List<String> acknowledged = <String>[];
   final List<String> acknowledgedReceipts = <String>[];
@@ -214,8 +215,10 @@ class FakeRelay implements RelayRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> pending({int limit = 50}) async =>
-      List<Map<String, dynamic>>.of(queued);
+  Future<RelayBatch> pending({int limit = 100}) async => RelayBatch(
+    envelopes: List<Map<String, dynamic>>.of(queued),
+    dead: List<Map<String, dynamic>>.of(dead),
+  );
 
   @override
   Future<void> send({
@@ -357,6 +360,47 @@ void main() {
     expect(relay.acknowledged, <String>['incoming-1']);
     expect(relay.queued, isEmpty);
   });
+
+  test(
+    'acknowledges quarantined envelopes and still opens live ones',
+    () async {
+      final relay = FakeRelay();
+      final store = await buildStore(
+        repository: repository,
+        identityService: identityService,
+        auth: auth,
+        device: recipientDevice(),
+        relay: relay,
+      );
+      await store.open(const Contact(id: 'bob', username: 'bob'));
+
+      final incoming = await EnvelopeService().seal(
+        sender: recipient,
+        senderUserId: 'bob',
+        recipients: <RecipientDevice>[
+          RecipientDevice(
+            userId: 'alice',
+            deviceId: sender.deviceId,
+            agreementPublicKey: sender.agreementPublicKey,
+            keyFingerprint: sender.keyFingerprint,
+          ),
+        ],
+        plaintext: 'still delivered',
+        id: 'incoming-2',
+        sentAt: DateTime.utc(2026, 1, 3),
+      );
+      relay.dead.add(<String, dynamic>{'id': 'poison-1'});
+      relay.queued.add(incoming.toJson());
+
+      await store.syncIncoming();
+
+      expect(store.messages.value.single.body, 'still delivered');
+      expect(
+        relay.acknowledged,
+        containsAll(<String>['poison-1', 'incoming-2']),
+      );
+    },
+  );
 
   test('applies read receipts and syncs typing state', () async {
     final relay = FakeRelay();

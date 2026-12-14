@@ -542,8 +542,13 @@ class ChatStore extends RawStore {
     if (userId == null) return;
     _syncing = true;
     try {
-      final payloads = await relay.pending();
-      final acknowledged = <String>[];
+      final batch = await relay.pending();
+      final payloads = batch.envelopes;
+      final acknowledged = <String>[
+        // The server quarantines envelopes it handed out too many times.
+        for (final payload in batch.dead)
+          if (payload['id'] case final String id when id.isNotEmpty) id,
+      ];
       for (final payload in payloads) {
         try {
           final envelope = MessageEnvelope.fromJson(payload);

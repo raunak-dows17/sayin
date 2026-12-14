@@ -24,15 +24,19 @@ class RawRelayRepository implements RelayRepository {
   }
 
   @override
-  Future<List<Map<String, dynamic>>> pending({int limit = 50}) async {
+  Future<RelayBatch> pending({int limit = 100}) async {
     final result = await rawly.callTarget(
       'Relay:pending',
       input: <String, dynamic>{'limit': limit},
     );
     final data = asJson(result.unwrap());
-    final envelopes = data?['envelopes'];
-    if (envelopes is! List) return const <Map<String, dynamic>>[];
-    return <Map<String, dynamic>>[for (final item in envelopes) ?asJson(item)];
+    List<Map<String, dynamic>> parse(Object? value) => value is List
+        ? <Map<String, dynamic>>[for (final item in value) ?asJson(item)]
+        : const <Map<String, dynamic>>[];
+    return RelayBatch(
+      envelopes: parse(data?['envelopes']),
+      dead: parse(data?['dead']),
+    );
   }
 
   @override
