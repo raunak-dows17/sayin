@@ -26,25 +26,39 @@ class ContactAvatar extends StatefulWidget {
 
 class _ContactAvatarState extends State<ContactAvatar> {
   Uint8List? _bytes;
-  bool _started = false;
+  String? _loadedId;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
+    _loadIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant ContactAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaId != widget.mediaId) {
+      // A profile photo change must replace the cached image instead of
+      // waiting for the app to restart.
+      _bytes = null;
+      _loadedId = null;
+      _loadIfNeeded();
+    }
+  }
+
+  void _loadIfNeeded() {
     final id = widget.mediaId;
-    if (id == null || id.isEmpty) return;
+    if (id == null || id.isEmpty || id == _loadedId) return;
     final scope = RawScopeProvider.of(context);
     if (!scope.contains<MediaGateway>()) return;
-    final media = scope.read<MediaGateway>();
-    unawaited(_load(media, id));
+    _loadedId = id;
+    unawaited(_load(scope.read<MediaGateway>(), id));
   }
 
   Future<void> _load(MediaGateway media, String id) async {
     try {
       final bytes = await media.download(id);
-      if (mounted) setState(() => _bytes = bytes);
+      if (mounted && _loadedId == id) setState(() => _bytes = bytes);
     } on Object {
       // Fall back to initials when the photo cannot be loaded.
     }

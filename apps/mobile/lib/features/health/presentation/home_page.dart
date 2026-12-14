@@ -29,32 +29,44 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = RawScopeProvider.of(context);
     final auth = scope.contains<AuthStore>() ? scope.read<AuthStore>() : null;
+    final chats = scope.contains<ChatStore>() ? scope.read<ChatStore>() : null;
     final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
-            children: <Widget>[
-              _Header(theme: theme, auth: auth),
-              const SizedBox(height: 26),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text('Chats', style: theme.textTheme.displaySmall),
-                  ),
-                  const _LivePill(),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _ChatList(
-                auth: auth,
-                theme: theme,
-                onOpenContacts: onOpenContacts,
-              ),
-            ],
+          child: RefreshIndicator(
+            onRefresh: () async {
+              if (chats == null) return;
+              try {
+                await chats.refreshAll();
+              } on Object {
+                // The swipe still ends; reconnect and resume retry.
+              }
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
+              children: <Widget>[
+                _Header(theme: theme, auth: auth),
+                const SizedBox(height: 26),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text('Chats', style: theme.textTheme.displaySmall),
+                    ),
+                    const _LivePill(),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _ChatList(
+                  auth: auth,
+                  theme: theme,
+                  onOpenContacts: onOpenContacts,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -225,9 +237,7 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
 
   Future<void> _sync(ChatStore chats) async {
     try {
-      await chats.flushOutbox();
-      await chats.syncIncoming();
-      await chats.refreshChats();
+      await chats.refreshAll();
     } on Object {
       // Offline is expected; reconnect and resume retry.
     }
@@ -478,7 +488,7 @@ class _ChatTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    '$unread',
+                    unread > 99 ? '99+' : '$unread',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSecondary,
                       fontWeight: FontWeight.w700,

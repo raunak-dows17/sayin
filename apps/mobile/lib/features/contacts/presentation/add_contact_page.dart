@@ -7,6 +7,7 @@ import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
+import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 class AddContactPage extends StatefulWidget {
   const AddContactPage({super.key});
@@ -110,12 +111,9 @@ class _AddContactPageState extends State<AddContactPage> {
                     padding: const EdgeInsets.all(12),
                     child: Row(
                       children: <Widget>[
-                        CircleAvatar(
-                          backgroundColor: theme.colorScheme.secondaryContainer,
-                          child: Icon(
-                            Icons.person_outline_rounded,
-                            color: theme.colorScheme.onSecondaryContainer,
-                          ),
+                        ContactAvatar(
+                          label: contact.label,
+                          mediaId: contact.avatarMediaId,
                         ),
                         const SizedBox(width: 12),
                         Expanded(

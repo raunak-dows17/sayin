@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — UI polish
+
+### Added
+
+- Pull-to-refresh on the chat list flushes queued sends and pulls new messages.
+- Copying a message now confirms with a short snackbar.
+
+### Fixed
+
+- Profile photos refresh immediately in avatars when a contact or the signed-in user changes their
+  photo, instead of waiting for the app to restart.
+- Contact search results show real profile photos, matching the contact list.
+- Unread badges display `99+` instead of growing the chat tile indefinitely.
+
 ## Unreleased — security hardening
 
 ### Security

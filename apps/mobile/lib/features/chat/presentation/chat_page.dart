@@ -81,8 +81,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
 
   Future<void> _sync(ChatStore chats) async {
     try {
-      await chats.flushOutbox();
-      await chats.syncIncoming();
+      await chats.refreshAll();
     } on Object {
       // Offline is expected; the socket reconnect/resume sync retries.
     }
@@ -243,6 +242,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     LocalMessage message,
   ) async {
     final theme = Theme.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -276,6 +276,9 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                       Clipboard.setData(ClipboardData(text: message.body)),
                     );
                     Navigator.of(context).pop();
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Copied to clipboard')),
+                    );
                   },
                 ),
               ListTile(

@@ -205,6 +205,13 @@ class ChatStore extends RawStore {
     }
   }
 
+  /// Flushes queued sends and pulls new envelopes before refreshing the list.
+  Future<void> refreshAll() async {
+    await flushOutbox();
+    await syncIncoming();
+    await refreshChats();
+  }
+
   Future<void> open(Contact contact) async {
     final userId = auth.userId;
     if (userId == null) {
