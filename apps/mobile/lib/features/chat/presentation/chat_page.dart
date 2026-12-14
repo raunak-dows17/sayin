@@ -41,6 +41,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String? _recordPath;
   ChatStore? _chats;
   Timer? _typingDebounce;
+  RawSubscription? _noticeSubscription;
 
   @override
   void initState() {
@@ -55,6 +56,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _started = true;
     final chats = RawScopeProvider.of(context).read<ChatStore>();
     _chats = chats;
+    _noticeSubscription ??= chats.notice.listen((message) {
+      if (!mounted || message == null) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      chats.clearNotice();
+    });
     final peerId = chats.peer.value?.id;
     if (peerId != null) {
       final scope = RawScopeProvider.of(context);
@@ -85,6 +92,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _typingDebounce?.cancel();
+    _noticeSubscription?.cancel();
+    _noticeSubscription = null;
     if (_recording) unawaited(_recorder.cancel());
     unawaited(_recorder.dispose());
     if (_started) {
@@ -106,15 +115,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         final bytes = await File(target).readAsBytes();
         await File(target).delete().catchError((_) => File(target));
         if (bytes.isEmpty) return;
-        setState(() => _sending = true);
         await chats.sendMedia(bytes: bytes, mimeType: 'audio/mp4');
       } on Object catch (error) {
         if (mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text(error.toString())));
         }
-      } finally {
-        if (mounted) setState(() => _sending = false);
       }
       return;
     }
@@ -169,12 +175,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           file.mimeType ??
           lookupMimeType(file.path) ??
           (video ? 'video/mp4' : 'image/jpeg');
-      setState(() => _sending = true);
-      try {
-        await chats.sendMedia(bytes: bytes, mimeType: mimeType);
-      } finally {
-        if (mounted) setState(() => _sending = false);
-      }
+      await chats.sendMedia(bytes: bytes, mimeType: mimeType);
     } on Object catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -466,11 +467,45 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         return ChatMessageList(
                           messages: messages,
                           theme: theme,
+                          hasOlder: chats.hasOlder.value,
+                          loadingOlder: chats.loadingOlder.value,
+                          onLoadOlder: () => unawaited(chats.loadOlder()),
+                          mediaProgress: chats.mediaProgress.value,
+                          mediaFailed: chats.mediaFailed.value,
+                          mediaRevision: chats.mediaRevision.value,
+                          onRetryMedia: (mediaId) =>
+                              unawaited(chats.retryMedia(mediaId)),
                           onMessageLongPress: (message) =>
                               unawaited(_showMessageActions(chats, message)),
                         );
                       },
                     ),
+                  ),
+                  RawBuilder(
+                    builder: (context) {
+                      final progress = chats.uploadProgress.value;
+                      if (progress == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: LinearProgressIndicator(
+                                value: progress > 0 ? progress : null,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Uploading…',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   SafeArea(
                     top: false,

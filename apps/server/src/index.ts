@@ -31,6 +31,7 @@ const rawly = createSayinRawly({
   database,
   auth,
   presence: new RedisPresenceService(redis),
+  presencePollMs: config.presencePollMs,
   relay: new RedisRelayQueue(redis),
   typing: new RedisTypingService(redis),
   notifications,

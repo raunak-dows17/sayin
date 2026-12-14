@@ -11,6 +11,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     corsOrigins: [],
     relayTtlSeconds: 3600,
     mediaDir: 'data/test-media',
+    presencePollMs: 15000,
     ...overrides,
   };
 }

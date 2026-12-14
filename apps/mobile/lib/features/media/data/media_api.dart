@@ -16,12 +16,14 @@ class MediaApi implements MediaGateway {
     required Uint8List ciphertext,
     required String mimeType,
     required String recipientUserId,
+    void Function(double? fraction)? onProgress,
   }) {
     return _upload(
       ciphertext,
       kind: 'chat',
       mimeType: mimeType,
       recipientUserId: recipientUserId,
+      onProgress: onProgress,
     );
   }
 
@@ -38,6 +40,7 @@ class MediaApi implements MediaGateway {
     required String kind,
     required String mimeType,
     String? recipientUserId,
+    void Function(double? fraction)? onProgress,
   }) async {
     final json = await client.files.uploadJson(
       path: '/api/media',
@@ -49,6 +52,9 @@ class MediaApi implements MediaGateway {
         'mimeType': mimeType,
         'recipientUserId': ?recipientUserId,
       },
+      onProgress: onProgress == null
+          ? null
+          : (progress) => onProgress(progress.fraction),
       timeout: const Duration(minutes: 2),
     );
     final id = json['id']?.toString();
@@ -62,7 +68,10 @@ class MediaApi implements MediaGateway {
   }
 
   @override
-  Future<Uint8List> download(String mediaId) async {
+  Future<Uint8List> download(
+    String mediaId, {
+    void Function(double? fraction)? onProgress,
+  }) async {
     var token = await client.http.session?.accessToken();
     for (var attempt = 0; attempt < 2; attempt++) {
       if (token == null || token.isEmpty) {
@@ -79,6 +88,11 @@ class MediaApi implements MediaGateway {
             headers: <String, dynamic>{'authorization': 'Bearer $token'},
             receiveTimeout: const Duration(minutes: 2),
           ),
+          onReceiveProgress: onProgress == null
+              ? null
+              : (received, total) => onProgress(
+                  total <= 0 ? null : (received / total).clamp(0.0, 1.0),
+                ),
         );
         return Uint8List.fromList(response.data ?? const <int>[]);
       } on DioException catch (error) {

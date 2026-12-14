@@ -129,6 +129,7 @@ abstract interface class MediaGateway {
     required Uint8List ciphertext,
     required String mimeType,
     required String recipientUserId,
+    void Function(double? fraction)? onProgress,
   });
 
   Future<String> uploadAvatar({
@@ -136,7 +137,10 @@ abstract interface class MediaGateway {
     required String mimeType,
   });
 
-  Future<Uint8List> download(String mediaId);
+  Future<Uint8List> download(
+    String mediaId, {
+    void Function(double? fraction)? onProgress,
+  });
 }
 
 /// Local SQLCipher media port.

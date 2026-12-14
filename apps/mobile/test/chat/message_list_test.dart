@@ -88,4 +88,42 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('offers older history and reports paging progress', (
+    tester,
+  ) async {
+    final messages = List<LocalMessage>.generate(3, _message);
+    var loads = 0;
+
+    Widget app({required bool hasOlder, required bool loadingOlder}) {
+      return MaterialApp(
+        home: Scaffold(
+          body: ChatMessageList(
+            messages: messages,
+            theme: ThemeData.light(),
+            hasOlder: hasOlder,
+            loadingOlder: loadingOlder,
+            onLoadOlder: () => loads++,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(app(hasOlder: true, loadingOlder: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Load older messages'), findsOneWidget);
+    await tester.tap(find.text('Load older messages'));
+    expect(loads, 1);
+
+    await tester.pumpWidget(app(hasOlder: true, loadingOlder: true));
+    await tester.pump();
+    expect(find.text('Load older messages'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+  });
 }

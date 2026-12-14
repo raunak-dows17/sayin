@@ -1,4 +1,4 @@
-import { rawlyHandler } from 'raw_lib/rawly';
+import { RawlyNotificationHub, rawlyHandler } from 'raw_lib/rawly';
 import { describe, expect, it } from 'vitest';
 
 import { upsertProfile } from '../src/application/identity.js';
@@ -145,6 +145,81 @@ describe('contacts and presence', () => {
       online: [alice.data.user.id],
     });
     await subscription.close();
+  });
+
+  it('pushes presence transitions to accepted contacts', async () => {
+    const { database, auth } = memoryRuntime();
+    const presence = new MemoryPresenceService();
+    const notifications = new RawlyNotificationHub();
+    const rawly = createSayinRawly({ database, auth, presence, notifications });
+    const handler = rawlyHandler({ rawly });
+
+    const alice = await auth.register({
+      email: 'presence-alice@example.com',
+      username: 'presencealice',
+      password: PASSWORD,
+      device: device('presence-alice-device'),
+    });
+    const bob = await auth.register({
+      email: 'presence-bob@example.com',
+      username: 'presencebob',
+      password: PASSWORD,
+      device: device('presence-bob-device'),
+    });
+    const carol = await auth.register({
+      email: 'presence-carol@example.com',
+      username: 'presencecarol',
+      password: PASSWORD,
+      device: device('presence-carol-device'),
+    });
+    if (!alice.ok || !bob.ok || !carol.ok) {
+      throw new Error('registration failed');
+    }
+
+    await call(handler, alice.data.accessToken, 'presence-alice-device', 'Contact:request', {
+      username: 'presencebob',
+    });
+    await call(handler, bob.data.accessToken, 'presence-bob-device', 'Contact:accept', {
+      userId: alice.data.user.id,
+    });
+
+    const subscription = await notifications.subscribe([`user:${bob.data.user.id}`]);
+    const events = subscription.events[Symbol.asyncIterator]();
+    const strangerSubscription = await notifications.subscribe([`user:${carol.data.user.id}`]);
+    const strangerEvents = strangerSubscription.events[Symbol.asyncIterator]();
+
+    expect(
+      await call(handler, alice.data.accessToken, 'presence-alice-device', 'Presence:set', {
+        ttlSeconds: 30,
+      }),
+    ).toMatchObject({ ok: true });
+
+    const event = await events.next();
+    expect(event.value?.data).toMatchObject({
+      type: 'presence',
+      data: {
+        userId: alice.data.user.id,
+        online: true,
+      },
+    });
+
+    // Presence is only visible to accepted contacts, never to strangers.
+    const strangerEvent = await Promise.race([
+      strangerEvents.next(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
+    ]);
+    expect(strangerEvent).toBeNull();
+
+    // Refreshing the same online session is a heartbeat, not a new presence
+    // transition, so contacts must not receive another notification.
+    const duplicate = await Promise.race([
+      events.next(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 50)),
+    ]);
+    expect(duplicate).toBeNull();
+
+    await subscription.close();
+    await strangerSubscription.close();
   });
 
   it('blocks a connection and rejects a second request', async () => {

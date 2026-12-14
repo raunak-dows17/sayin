@@ -86,15 +86,23 @@ class RawMessageRepository implements MessageRepository {
   }
 
   @override
-  Future<List<LocalMessage>> messagesFor(String chatId) async {
+  Future<List<LocalMessage>> messagesFor(
+    String chatId, {
+    int limit = 1000,
+    DateTime? before,
+  }) async {
     final messages = await _messages;
-    // Newest-first keeps the most recent window for long chats; reverse back
-    // to chronological order for the bubble list.
+    final where = before == null
+        ? RawWhere.eq('chatId', chatId)
+        : RawWhere.eq('chatId', chatId) &
+              RawWhere.lt('sentAt', before.toUtc().toIso8601String());
+    // Newest-first makes paging cheap; reverse back to chronological order for
+    // the bubble list.
     final documents = await messages.query(
       RawQuery(
-        where: RawWhere.eq('chatId', chatId),
+        where: where,
         orderBy: <RawOrder>[RawOrder.desc('sentAt')],
-        limit: 1000,
+        limit: limit,
       ),
     );
     return documents.reversed.map((document) => document.value).toList();
@@ -104,7 +112,7 @@ class RawMessageRepository implements MessageRepository {
   Future<List<ChatSummary>> chats() async {
     final chats = await _chats;
     final documents = await chats.query(
-      RawQuery(orderBy: <RawOrder>[RawOrder.desc('lastAt')], limit: 100),
+      RawQuery(orderBy: <RawOrder>[RawOrder.desc('lastAt')], limit: 1000),
     );
     return documents.map((document) => document.value).toList();
   }
@@ -135,7 +143,7 @@ class RawMessageRepository implements MessageRepository {
   Future<List<PendingEnvelope>> outbox() async {
     final outbox = await _outbox;
     final documents = await outbox.query(
-      RawQuery(orderBy: <RawOrder>[RawOrder.asc('createdAt')], limit: 500),
+      RawQuery(orderBy: <RawOrder>[RawOrder.asc('createdAt')], limit: 1000),
     );
     return documents.map((document) => document.value).toList();
   }

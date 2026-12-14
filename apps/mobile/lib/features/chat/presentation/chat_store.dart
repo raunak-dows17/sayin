@@ -35,7 +35,10 @@ bool _sameMessages(List<LocalMessage> left, List<LocalMessage> right) {
         a.mediaId != b.mediaId ||
         a.mediaMime != b.mediaMime ||
         a.mediaKind != b.mediaKind ||
-        a.mediaSize != b.mediaSize) {
+        a.mediaSize != b.mediaSize ||
+        a.mediaKey != b.mediaKey ||
+        a.mediaNonce != b.mediaNonce ||
+        a.mediaMac != b.mediaMac) {
       return false;
     }
   }
@@ -129,10 +132,48 @@ class ChatStore extends RawStore {
     false,
     debugName: 'chatSafetyChanged',
   );
+  final RawValue<bool> hasOlder = RawValue<bool>(
+    false,
+    debugName: 'chatHasOlder',
+  );
+  final RawValue<bool> loadingOlder = RawValue<bool>(
+    false,
+    debugName: 'chatLoadingOlder',
+  );
+  final RawValue<double?> uploadProgress = RawValue<double?>(
+    null,
+    debugName: 'chatUploadProgress',
+  );
+  final RawValue<Map<String, double>> mediaProgress =
+      RawValue<Map<String, double>>(
+        const <String, double>{},
+        debugName: 'chatMediaProgress',
+      );
+  final RawValue<Set<String>> mediaFailed = RawValue<Set<String>>(
+    const <String>{},
+    debugName: 'chatMediaFailed',
+  );
+  final RawValue<int> mediaRevision = RawValue<int>(
+    0,
+    debugName: 'chatMediaRevision',
+  );
+  final RawValue<String?> notice = RawValue<String?>(
+    null,
+    debugName: 'chatNotice',
+  );
+
+  /// Newest-window page size. Older history is fetched on demand.
+  static const int pageSize = 1000;
+
+  /// After this many relay failures the message is marked failed and dropped
+  /// from the outbox instead of retrying forever.
+  static const int maxOutboxAttempts = 8;
 
   String? _chatId;
   String? _observedFingerprint;
   bool _syncing = false;
+  bool _loadingOlder = false;
+  final Map<String, Future<void>> _mediaDownloads = <String, Future<void>>{};
   StreamSubscription<String>? _liveSubscription;
   RawSubscription? _liveConnectionSubscription;
   RawSubscription? _authSubscription;
@@ -176,7 +217,10 @@ class ChatStore extends RawStore {
     _chatId = await envelopes.chatIdFor(userId, contact.id);
     loading.value = true;
     try {
-      messages.value = await repository.messagesFor(_chatId!);
+      final history = await repository.messagesFor(_chatId!, limit: pageSize);
+      messages.value = history;
+      hasOlder.value = history.length >= pageSize;
+      mediaFailed.value = const <String>{};
       await repository.markChatRead(_chatId!);
       await _sendReadReceipts(messages.value);
       try {
@@ -187,12 +231,67 @@ class ChatStore extends RawStore {
       await refreshTyping();
       await refreshChats();
       error.value = null;
+      unawaited(_resumeMediaDownloads());
     } on Object catch (next) {
       error.value = next.toString();
       rethrow;
     } finally {
       loading.value = false;
     }
+  }
+
+  /// Loads the next page of history above the oldest loaded message.
+  Future<void> loadOlder() async {
+    final chat = _chatId;
+    final current = messages.value;
+    if (chat == null || _loadingOlder || !hasOlder.value || current.isEmpty) {
+      return;
+    }
+    _loadingOlder = true;
+    loadingOlder.value = true;
+    try {
+      final older = await repository.messagesFor(
+        chat,
+        limit: pageSize,
+        before: current.first.sentAt,
+      );
+      if (older.isEmpty) {
+        hasOlder.value = false;
+        return;
+      }
+      final known = current.map((message) => message.id).toSet();
+      final merged = <LocalMessage>[
+        for (final message in older)
+          if (known.add(message.id)) message,
+        ...current,
+      ];
+      messages.value = merged;
+      hasOlder.value = older.length >= pageSize;
+    } finally {
+      _loadingOlder = false;
+      loadingOlder.value = false;
+    }
+  }
+
+  /// Retries an attachment that failed to download.
+  Future<void> retryMedia(String mediaId) async {
+    final message = _messageWithMedia(mediaId);
+    if (message == null) return;
+    final attachment = _attachmentFor(message);
+    if (attachment == null) return;
+    final next = Set<String>.of(mediaFailed.value)..remove(mediaId);
+    mediaFailed.value = next;
+    final existing = _mediaDownloads[mediaId];
+    if (existing != null) {
+      await existing;
+      return;
+    }
+    await _downloadMedia(attachment);
+  }
+
+  void clearNotice() {
+    if (notice.value == null) return;
+    notice.value = null;
   }
 
   Future<void> refreshTrust() async {
@@ -327,7 +426,44 @@ class ChatStore extends RawStore {
   Future<void> reloadMessages() async {
     final chat = _chatId;
     if (chat == null) return;
-    messages.value = await repository.messagesFor(chat);
+    // Keep every page the reader has already loaded, but refresh their state
+    // (receipts, outbox progress) after a sync.
+    final target = messages.value.length < pageSize
+        ? pageSize
+        : messages.value.length;
+    final fresh = await repository.messagesFor(chat, limit: pageSize);
+    if (fresh.length < pageSize) {
+      messages.value = fresh;
+      hasOlder.value = false;
+      return;
+    }
+    var loaded = fresh;
+    var exhausted = false;
+    while (loaded.length < target) {
+      final older = await repository.messagesFor(
+        chat,
+        limit: pageSize,
+        before: loaded.first.sentAt,
+      );
+      if (older.isEmpty) {
+        exhausted = true;
+        break;
+      }
+      final previousLength = loaded.length;
+      final known = loaded.map((message) => message.id).toSet();
+      loaded = <LocalMessage>[
+        for (final message in older)
+          if (known.add(message.id)) message,
+        ...loaded,
+      ];
+      if (loaded.length == previousLength) {
+        exhausted = true;
+        break;
+      }
+    }
+    messages.value = loaded;
+    hasOlder.value = !exhausted;
+    unawaited(_resumeMediaDownloads());
   }
 
   Future<void> deleteMessage(LocalMessage message) async {
@@ -435,13 +571,22 @@ class ChatStore extends RawStore {
         : MediaKind.image;
     final encrypted = await mediaCrypto.encrypt(bytes);
     final isSelf = contact.id == userId;
-    final mediaId = isSelf
-        ? generateUuidV4()
-        : await mediaApi.uploadChatMedia(
-            ciphertext: encrypted.ciphertext,
-            mimeType: mimeType,
-            recipientUserId: contact.id,
-          );
+    final String mediaId;
+    if (isSelf) {
+      mediaId = generateUuidV4();
+    } else {
+      uploadProgress.value = 0;
+      try {
+        mediaId = await mediaApi.uploadChatMedia(
+          ciphertext: encrypted.ciphertext,
+          mimeType: mimeType,
+          recipientUserId: contact.id,
+          onProgress: (fraction) => uploadProgress.value = fraction ?? 0,
+        );
+      } finally {
+        uploadProgress.value = null;
+      }
+    }
     final attachment = MediaAttachment(
       id: mediaId,
       kind: kind,
@@ -527,10 +672,19 @@ class ChatStore extends RawStore {
       await relay.send(toUserId: contact.id, envelope: envelope.toJson());
       await repository.markState(envelope.id, MessageState.sent);
       await repository.removeOutbox(envelope.id);
-      await reloadMessages();
       error.value = null;
+      await reloadMessages();
     } on Object catch (next) {
+      // The message is already stored with the outbox, so an offline send is a
+      // queued message rather than an error the user has to retry by hand.
+      if (_isOffline(next)) {
+        error.value = null;
+        notice.value = 'Queued — will send when you are online.';
+        await reloadMessages();
+        return;
+      }
       error.value = next.toString();
+      await reloadMessages();
       rethrow;
     }
   }
@@ -592,6 +746,7 @@ class ChatStore extends RawStore {
               DateTime.tryParse(opened.sentAt)?.toUtc() ??
               DateTime.now().toUtc();
           LocalMessage message;
+          MediaAttachment? attachment;
           if (opened.type == 'media') {
             final mediaJson = asJson(opened.payload['media']);
             if (mediaJson == null) {
@@ -600,30 +755,7 @@ class ChatStore extends RawStore {
                 message: 'Media attachment is missing',
               );
             }
-            final attachment = MediaAttachment.fromJson(mediaJson);
-            final ciphertext = await mediaApi.download(attachment.id);
-            final clear = await mediaCrypto.decrypt(
-              ciphertext: ciphertext,
-              key: attachment.key,
-              nonce: attachment.nonce,
-              mac: attachment.mac,
-            );
-            if (attachment.size != clear.length) {
-              throw const RawLibException(
-                code: 'DECODE_ERROR',
-                message: 'Media size does not match the message',
-              );
-            }
-            await mediaRepository.save(
-              LocalMedia(
-                id: attachment.id,
-                kind: attachment.kind,
-                mimeType: attachment.mimeType,
-                size: clear.length,
-                data: base64Encode(clear),
-                createdAt: DateTime.now().toUtc(),
-              ),
-            );
+            attachment = MediaAttachment.fromJson(mediaJson);
             message = LocalMessage(
               id: opened.id,
               chatId: opened.chatId,
@@ -636,7 +768,10 @@ class ChatStore extends RawStore {
               mediaId: attachment.id,
               mediaMime: attachment.mimeType,
               mediaKind: attachment.kind.name,
-              mediaSize: clear.length,
+              mediaSize: attachment.size,
+              mediaKey: attachment.key,
+              mediaNonce: attachment.nonce,
+              mediaMac: attachment.mac,
             );
           } else {
             message = LocalMessage(
@@ -652,6 +787,9 @@ class ChatStore extends RawStore {
           }
           await repository.saveMessage(message);
           acknowledged.add(envelope.id);
+          // Store the message first, then fetch the blob in the background so
+          // a large attachment cannot stall the rest of the queue.
+          if (attachment != null) unawaited(_downloadMedia(attachment));
           try {
             await relay.sendReceipt(
               toUserId: opened.senderUserId,
@@ -684,17 +822,167 @@ class ChatStore extends RawStore {
   /// Retries envelopes left in the outbox by an offline send.
   Future<void> flushOutbox() async {
     final pending = await repository.outbox();
+    var failed = 0;
     for (final entry in pending) {
+      if (entry.attempts >= maxOutboxAttempts) {
+        await repository.removeOutbox(entry.id);
+        await repository.markState(entry.id, MessageState.failed);
+        failed++;
+        continue;
+      }
       try {
         await relay.send(toUserId: entry.toUserId, envelope: entry.envelope);
         await repository.removeOutbox(entry.id);
         await repository.markState(entry.id, MessageState.sent);
-      } on Object {
-        await repository.saveOutbox(entry.incrementAttempt());
+      } on Object catch (error) {
+        // Being offline keeps the message queued without spending its
+        // permanent-failure budget. Real relay rejections still count.
+        if (_isOffline(error)) continue;
+        final next = entry.incrementAttempt();
+        if (next.attempts >= maxOutboxAttempts) {
+          await repository.removeOutbox(entry.id);
+          await repository.markState(entry.id, MessageState.failed);
+          failed++;
+        } else {
+          await repository.saveOutbox(next);
+        }
       }
+    }
+    if (failed > 0) {
+      notice.value = failed == 1
+          ? 'A message could not be sent.'
+          : '$failed messages could not be sent.';
     }
     await reloadMessages();
     await refreshChats();
+  }
+
+  /// Fetches and decrypts media after the message is already visible.
+  Future<void> _downloadMedia(MediaAttachment attachment) async {
+    final existing = _mediaDownloads[attachment.id];
+    if (existing != null) {
+      await existing;
+      return;
+    }
+    final future = _downloadMediaOnce(attachment);
+    _mediaDownloads[attachment.id] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_mediaDownloads[attachment.id], future)) {
+        _mediaDownloads.removeWhere((id, _) => id == attachment.id);
+      }
+    }
+  }
+
+  Future<void> _downloadMediaOnce(MediaAttachment attachment) async {
+    _setMediaProgress(attachment.id, 0);
+    try {
+      final existing = await mediaRepository.get(attachment.id);
+      if (existing == null) {
+        final ciphertext = await mediaApi.download(
+          attachment.id,
+          onProgress: (fraction) =>
+              _setMediaProgress(attachment.id, fraction ?? 0),
+        );
+        final clear = await mediaCrypto.decrypt(
+          ciphertext: ciphertext,
+          key: attachment.key,
+          nonce: attachment.nonce,
+          mac: attachment.mac,
+        );
+        if (attachment.size != clear.length) {
+          throw const RawLibException(
+            code: 'DECODE_ERROR',
+            message: 'Media size does not match the message',
+          );
+        }
+        await mediaRepository.save(
+          LocalMedia(
+            id: attachment.id,
+            kind: attachment.kind,
+            mimeType: attachment.mimeType,
+            size: clear.length,
+            data: base64Encode(clear),
+            createdAt: DateTime.now().toUtc(),
+          ),
+        );
+      }
+      if (mediaFailed.value.contains(attachment.id)) {
+        mediaFailed.value = Set<String>.of(mediaFailed.value)
+          ..remove(attachment.id);
+      }
+    } on Object {
+      mediaFailed.value = <String>{...mediaFailed.value, attachment.id};
+    } finally {
+      _setMediaProgress(attachment.id, null);
+      mediaRevision.value = mediaRevision.value + 1;
+    }
+  }
+
+  void _setMediaProgress(String mediaId, double? fraction) {
+    final next = Map<String, double>.of(mediaProgress.value);
+    if (fraction == null) {
+      next.remove(mediaId);
+    } else {
+      next[mediaId] = fraction.clamp(0.0, 1.0);
+    }
+    mediaProgress.value = next;
+  }
+
+  /// Retries attachments for messages whose media is not in SQLCipher yet.
+  Future<void> _resumeMediaDownloads() async {
+    final targets = <MediaAttachment>[];
+    for (final message in messages.value) {
+      final attachment = _attachmentFor(message);
+      if (attachment == null) continue;
+      if (_mediaDownloads.containsKey(attachment.id)) continue;
+      if (mediaProgress.value.containsKey(attachment.id)) continue;
+      if (mediaFailed.value.contains(attachment.id)) continue;
+      final existing = await mediaRepository.get(attachment.id);
+      if (existing == null) targets.add(attachment);
+    }
+    for (final attachment in targets) {
+      unawaited(_downloadMedia(attachment));
+    }
+  }
+
+  MediaAttachment? _attachmentFor(LocalMessage message) {
+    final id = message.mediaId;
+    final key = message.mediaKey;
+    final nonce = message.mediaNonce;
+    final mac = message.mediaMac;
+    if (id == null || key == null || nonce == null || mac == null) {
+      return null;
+    }
+    return MediaAttachment(
+      id: id,
+      kind: MediaKind.parse(message.mediaKind),
+      mimeType: message.mediaMime ?? 'application/octet-stream',
+      size: message.mediaSize ?? 0,
+      key: key,
+      nonce: nonce,
+      mac: mac,
+    );
+  }
+
+  LocalMessage? _messageWithMedia(String mediaId) {
+    for (final message in messages.value) {
+      if (message.mediaId == mediaId) return message;
+    }
+    return null;
+  }
+
+  static bool _isOffline(Object error) {
+    if (error is! RawLibException) return false;
+    if (error.kind == RawLibErrorKind.network ||
+        error.kind == RawLibErrorKind.timeout) {
+      return true;
+    }
+    return switch (error.code) {
+      'NETWORK_ERROR' || 'TIMEOUT' || 'OFFLINE' || 'CONNECTION_FAILED' => true,
+      _ => false,
+    };
   }
 
   void _reset() {
@@ -709,6 +997,13 @@ class ChatStore extends RawStore {
     safetyChanged.value = false;
     error.value = null;
     loading.value = false;
+    hasOlder.value = false;
+    loadingOlder.value = false;
+    uploadProgress.value = null;
+    mediaProgress.value = const <String, double>{};
+    mediaFailed.value = const <String>{};
+    notice.value = null;
+    _mediaDownloads.clear();
   }
 
   @override
@@ -717,7 +1012,11 @@ class ChatStore extends RawStore {
       unawaited(syncIncoming());
     });
     _liveConnectionSubscription = live?.connected.listen((connected) {
-      if (connected) unawaited(syncIncoming());
+      if (connected) {
+        // A fresh connection is a good moment to retry failed attachments.
+        mediaFailed.value = const <String>{};
+        unawaited(syncIncoming());
+      }
     }, fireImmediately: true);
     _authSubscription = auth.status.listen((status) {
       if (status == AuthStatus.signedOut) _reset();
@@ -735,6 +1034,13 @@ class ChatStore extends RawStore {
     own(trust);
     own(observedSafetyNumber);
     own(safetyChanged);
+    own(hasOlder);
+    own(loadingOlder);
+    own(uploadProgress);
+    own(mediaProgress);
+    own(mediaFailed);
+    own(mediaRevision);
+    own(notice);
   }
 
   @override

@@ -8,6 +8,7 @@ export type AppConfig = {
   corsOrigins: string[];
   relayTtlSeconds: number;
   mediaDir: string;
+  presencePollMs: number;
 };
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -62,5 +63,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     corsOrigins: origins,
     relayTtlSeconds: integer(env, 'RELAY_TTL_SECONDS', 7 * 24 * 60 * 60),
     mediaDir: env.MEDIA_DIR?.trim() || 'data/media',
+    presencePollMs: Math.max(1000, integer(env, 'PRESENCE_POLL_MS', 15000)),
   };
 }

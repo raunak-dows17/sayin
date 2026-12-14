@@ -49,8 +49,8 @@ install and stored in secure storage.
 | `Contact:decline` | action | decline an incoming request |
 | `Contact:remove` | action | remove an accepted contact |
 | `Block:add` / `Block:remove` | action | block or unblock a user |
-| `Presence:set` | action | heartbeat with `ttlSeconds` |
-| `Presence:watch` | stream | online accepted contacts and last-seen timestamps |
+| `Presence:set` | action | heartbeat with `ttlSeconds`; first beat announces online to accepted contacts |
+| `Presence:watch` | stream | online accepted contacts and last-seen timestamps; pushes plus a slow poll |
 | `Relay:send` | action | queue one opaque envelope for an accepted contact |
 | `Relay:pending` | read | fetch queued envelopes plus quarantined ones to ack |
 | `Relay:ack` | action | remove delivered envelope ids from the queue |
@@ -119,9 +119,15 @@ Media uploads are multipart requests and use the normal bearer token plus
 - The WebSocket speaks the raw_lib wire protocol: `hello`, `query`,
   `subscribe`, `unsubscribe`, `ack`, `ping`, `pong`.
 - Notifications: subscribe to `channels: ["user:<userId>"]` after `hello`.
-  The server publishes `message`, `receipt`, and `typing` events only for
-  the authenticated user's channel. Event payloads are hints; clients still
-  fetch envelopes and receipts through `Relay:pending` / `Relay:receipts`.
+  The server publishes `message`, `receipt`, `typing`, and `presence` events
+  only for the authenticated user's channel. Event payloads are hints; clients
+  still fetch envelopes and receipts through `Relay:pending` /
+  `Relay:receipts`.
+- A `presence` notification carries `{ userId, online: true, lastSeen }` and is
+  sent to accepted contacts when a user's session transitions from offline to
+  online. Repeated heartbeats do not re-announce.
+- `Presence:watch` polls every `PRESENCE_POLL_MS` (default 15 seconds) so a
+  contact who goes offline is noticed without a per-session expiry event.
 - SSE accepts the same channel subscription through `?channels=user:<userId>`.
 
 ## Errors

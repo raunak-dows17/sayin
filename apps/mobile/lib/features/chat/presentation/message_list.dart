@@ -19,11 +19,25 @@ class ChatMessageList extends StatefulWidget {
     required this.messages,
     required this.theme,
     this.onMessageLongPress,
+    this.hasOlder = false,
+    this.loadingOlder = false,
+    this.onLoadOlder,
+    this.mediaProgress = const <String, double>{},
+    this.mediaFailed = const <String>{},
+    this.mediaRevision = 0,
+    this.onRetryMedia,
   });
 
   final List<LocalMessage> messages;
   final ThemeData theme;
   final ValueChanged<LocalMessage>? onMessageLongPress;
+  final bool hasOlder;
+  final bool loadingOlder;
+  final VoidCallback? onLoadOlder;
+  final Map<String, double> mediaProgress;
+  final Set<String> mediaFailed;
+  final int mediaRevision;
+  final ValueChanged<String>? onRetryMedia;
 
   @override
   State<ChatMessageList> createState() => _ChatMessageListState();
@@ -34,9 +48,13 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   final ScrollController _controller = ScrollController();
   final GlobalKey _latestMessageKey = GlobalKey();
+  final GlobalKey _anchorKey = GlobalKey();
+  String? _preserveId;
   bool _nearBottom = true;
   bool _positioned = false;
   bool _scrollScheduled = false;
+
+  bool get _showsOlder => widget.hasOlder || widget.loadingOlder;
 
   @override
   void initState() {
@@ -55,6 +73,24 @@ class _ChatMessageListState extends State<ChatMessageList> {
       return;
     }
     if (nextCount <= previousCount) return;
+
+    final oldFirst = oldWidget.messages.isNotEmpty
+        ? oldWidget.messages.first
+        : null;
+    final newFirst = widget.messages.first;
+    // History was prepended above the reader. Anchor the bubble that used to
+    // be first so loading older pages does not make the list jump.
+    if (oldFirst != null &&
+        newFirst.id != oldFirst.id &&
+        widget.messages.any((message) => message.id == oldFirst.id)) {
+      _preserveId = oldFirst.id;
+      _afterLayout(() {
+        final context = _anchorKey.currentContext;
+        if (context == null) return;
+        Scrollable.ensureVisible(context, alignment: 0);
+      });
+      return;
+    }
 
     final newest = widget.messages.last;
     final appended =
@@ -131,18 +167,36 @@ class _ChatMessageListState extends State<ChatMessageList> {
 
   @override
   Widget build(BuildContext context) {
+    final leading = _showsOlder ? 1 : 0;
     return ListView.builder(
       controller: _controller,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      itemCount: widget.messages.length,
+      itemCount: widget.messages.length + leading,
       itemBuilder: (context, index) {
-        final message = widget.messages[index];
-        final isLatest = index == widget.messages.length - 1;
+        if (leading == 1 && index == 0) {
+          return _OlderMessagesButton(
+            loading: widget.loadingOlder,
+            onPressed: widget.loadingOlder ? null : widget.onLoadOlder,
+          );
+        }
+        final message = widget.messages[index - leading];
+        final isLatest = index == widget.messages.length + leading - 1;
+        final mediaId = message.mediaId;
         return _MessageBubble(
-          key: isLatest ? _latestMessageKey : ValueKey<String>(message.id),
+          key: message.id == _preserveId
+              ? _anchorKey
+              : isLatest
+              ? _latestMessageKey
+              : ValueKey<String>(message.id),
           message: message,
           theme: widget.theme,
+          mediaProgress: mediaId == null ? null : widget.mediaProgress[mediaId],
+          mediaFailed: mediaId != null && widget.mediaFailed.contains(mediaId),
+          mediaRevision: widget.mediaRevision,
+          onRetryMedia: mediaId == null || widget.onRetryMedia == null
+              ? null
+              : () => widget.onRetryMedia!(mediaId),
           onLongPress: widget.onMessageLongPress == null
               ? null
               : () => widget.onMessageLongPress!(message),
@@ -152,16 +206,51 @@ class _ChatMessageListState extends State<ChatMessageList> {
   }
 }
 
+class _OlderMessagesButton extends StatelessWidget {
+  const _OlderMessagesButton({required this.loading, this.onPressed});
+
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Center(
+        child: loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton.icon(
+                onPressed: onPressed,
+                icon: const Icon(Icons.history_rounded, size: 18),
+                label: const Text('Load older messages'),
+              ),
+      ),
+    );
+  }
+}
+
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     super.key,
     required this.message,
     required this.theme,
+    this.mediaProgress,
+    this.mediaFailed = false,
+    this.mediaRevision = 0,
+    this.onRetryMedia,
     this.onLongPress,
   });
 
   final LocalMessage message;
   final ThemeData theme;
+  final double? mediaProgress;
+  final bool mediaFailed;
+  final int mediaRevision;
+  final VoidCallback? onRetryMedia;
   final VoidCallback? onLongPress;
 
   @override
@@ -199,6 +288,10 @@ class _MessageBubble extends StatelessWidget {
                 _MessageMediaPreview(
                   mediaId: message.mediaId!,
                   foreground: foreground,
+                  progress: mediaProgress,
+                  failed: mediaFailed,
+                  revision: mediaRevision,
+                  onRetry: onRetryMedia,
                 ),
               if (message.body.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 6),
@@ -291,10 +384,21 @@ class _StateIcon extends StatelessWidget {
 
 /// Keeps the media lookup stable across parent rebuilds.
 class _MessageMediaPreview extends StatefulWidget {
-  const _MessageMediaPreview({required this.mediaId, required this.foreground});
+  const _MessageMediaPreview({
+    required this.mediaId,
+    required this.foreground,
+    this.progress,
+    this.failed = false,
+    this.revision = 0,
+    this.onRetry,
+  });
 
   final String mediaId;
   final Color foreground;
+  final double? progress;
+  final bool failed;
+  final int revision;
+  final VoidCallback? onRetry;
 
   @override
   State<_MessageMediaPreview> createState() => _MessageMediaPreviewState();
@@ -312,7 +416,8 @@ class _MessageMediaPreviewState extends State<_MessageMediaPreview> {
   @override
   void didUpdateWidget(covariant _MessageMediaPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.mediaId != widget.mediaId) {
+    if (oldWidget.mediaId != widget.mediaId ||
+        oldWidget.revision != widget.revision) {
       _media = _load();
     }
   }
@@ -325,17 +430,33 @@ class _MessageMediaPreviewState extends State<_MessageMediaPreview> {
 
   @override
   Widget build(BuildContext context) {
+    final progress = widget.progress;
+    if (progress != null) {
+      return _MediaStatus(
+        foreground: widget.foreground,
+        icon: Icons.downloading_rounded,
+        label: 'Downloading… ${(progress * 100).round()}%',
+        value: progress,
+      );
+    }
+    if (widget.failed) {
+      return _MediaStatus(
+        foreground: widget.foreground,
+        icon: Icons.refresh_rounded,
+        label: 'Media unavailable — tap to retry',
+        onTap: widget.onRetry,
+      );
+    }
     return FutureBuilder<LocalMedia?>(
       future: _media,
       builder: (context, snapshot) {
         final media = snapshot.data;
         if (media == null) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Loading media…',
-              style: TextStyle(color: widget.foreground),
-            ),
+          return _MediaStatus(
+            foreground: widget.foreground,
+            icon: Icons.cloud_download_outlined,
+            label: widget.onRetry == null ? 'Loading media…' : 'Tap to load',
+            onTap: widget.onRetry,
           );
         }
         return MediaBubble(
@@ -350,6 +471,58 @@ class _MessageMediaPreviewState extends State<_MessageMediaPreview> {
               : null,
         );
       },
+    );
+  }
+}
+
+class _MediaStatus extends StatelessWidget {
+  const _MediaStatus({
+    required this.foreground,
+    required this.icon,
+    required this.label,
+    this.value,
+    this.onTap,
+  });
+
+  final Color foreground;
+  final IconData icon;
+  final String label;
+  final double? value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 220,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: foreground.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: foreground),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(color: foreground, fontSize: 12),
+              ),
+            ),
+            if (value != null)
+              SizedBox(
+                width: 42,
+                child: LinearProgressIndicator(
+                  value: value,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

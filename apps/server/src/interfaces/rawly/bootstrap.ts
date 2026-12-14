@@ -94,7 +94,10 @@ export function createSayinRawly({
   database,
   auth,
   presence,
-  presencePollMs = 3000,
+  // Presence changes are pushed to contacts as notifications. The stream still
+  // polls so a contact who goes offline is noticed without a per-session
+  // expiry event, but at a much lower rate than the old 3s timer.
+  presencePollMs = 15000,
   relay,
   typing,
   notifications,
@@ -335,7 +338,23 @@ export function createSayinRawly({
         const user = requireUser(context);
         const ttl = (input as { ttlSeconds?: unknown } | null)?.ttlSeconds;
         const ttlSeconds = typeof ttl === 'number' && ttl > 0 && ttl <= 300 ? ttl : 45;
+        // Heartbeats repeat every 30s, so only announce a transition from
+        // offline to online instead of notifying contacts on every beat.
+        const wasOnline = (await online.online([user.id])).length > 0;
         await online.set(user.id, ttlSeconds);
+        if (!wasOnline) {
+          const at = new Date().toISOString();
+          const contacts = await listContacts(database, user.id);
+          await Promise.all(
+            contacts.accepted.map((contact) =>
+              notify(notifications, contact.id, 'presence', {
+                userId: user.id,
+                online: true,
+                lastSeen: at,
+              }),
+            ),
+          );
+        }
         return { ok: true, ttlSeconds };
       },
       [RAWLY_TARGETS.presenceWatch]: {

@@ -45,6 +45,9 @@ class LocalMessage {
     this.mediaMime,
     this.mediaKind,
     this.mediaSize,
+    this.mediaKey,
+    this.mediaNonce,
+    this.mediaMac,
   });
 
   final String id;
@@ -59,6 +62,12 @@ class LocalMessage {
   final String? mediaMime;
   final String? mediaKind;
   final int? mediaSize;
+
+  /// Content key material for an incoming attachment. Kept in SQLCipher so a
+  /// failed download can be retried after a restart.
+  final String? mediaKey;
+  final String? mediaNonce;
+  final String? mediaMac;
 
   bool get hasMedia => mediaId != null;
 
@@ -75,6 +84,9 @@ class LocalMessage {
     mediaMime: mediaMime,
     mediaKind: mediaKind,
     mediaSize: mediaSize,
+    mediaKey: mediaKey,
+    mediaNonce: mediaNonce,
+    mediaMac: mediaMac,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -90,6 +102,9 @@ class LocalMessage {
     'mediaMime': mediaMime,
     'mediaKind': mediaKind,
     'mediaSize': mediaSize,
+    'mediaKey': mediaKey,
+    'mediaNonce': mediaNonce,
+    'mediaMac': mediaMac,
   };
 
   factory LocalMessage.fromJson(Object? json) {
@@ -112,6 +127,9 @@ class LocalMessage {
       mediaMime: data['mediaMime']?.toString(),
       mediaKind: data['mediaKind']?.toString(),
       mediaSize: (data['mediaSize'] as num?)?.toInt(),
+      mediaKey: data['mediaKey']?.toString(),
+      mediaNonce: data['mediaNonce']?.toString(),
+      mediaMac: data['mediaMac']?.toString(),
     );
   }
 }
@@ -216,7 +234,16 @@ class PendingEnvelope {
 abstract interface class MessageRepository {
   Future<void> saveMessage(LocalMessage message);
 
-  Future<List<LocalMessage>> messagesFor(String chatId);
+  /// Returns a chronological page of messages.
+  ///
+  /// With [before] unset this is the newest [limit] messages. With [before]
+  /// set it is the newest page strictly older than that timestamp, which lets
+  /// the chat load history without silently dropping it.
+  Future<List<LocalMessage>> messagesFor(
+    String chatId, {
+    int limit,
+    DateTime? before,
+  });
 
   Future<List<ChatSummary>> chats();
 

@@ -102,12 +102,13 @@ Contacts page
       └─ LiveGateway
            ├─ authenticated WebSocket hello
            ├─ Presence:set every 30s
-           └─ Presence:watch stream → online ids and last-seen timestamps
+           ├─ Presence:watch stream → online ids and last-seen timestamps
+           └─ user:<id> notifications → message/receipt/typing/presence
 
 Server
   ├─ connections entity: sorted user pair + pending/accepted/blocked
   ├─ Redis presence:presence:<userId> with TTL
-  └─ Presence:watch polls accepted contacts and emits online/last-seen deltas
+  └─ Presence:watch polls accepted contacts every PRESENCE_POLL_MS
 ```
 
 Contact connections are the only social graph stored server-side. Presence
@@ -140,6 +141,7 @@ Incoming path
          ├─ unwrap for this device
          ├─ decrypt payload
          ├─ SQLCipher row (deduped by envelope id)
+         ├─ media blob fetched in the background, retried on tap/reconnect
          ├─ Relay:receipt (delivered, or read when the chat is open)
          └─ Relay:ack
 
@@ -155,10 +157,19 @@ fingerprint changes, sending is blocked until the user compares the new number
 and marks the contact verified.
 
 Send failures leave the envelope in the local outbox; `flushOutbox` retries
-when the conversation or chat list is opened. The queue stores ciphertext and
-routing metadata only. Notifications accelerate sync; reconnect and resume
-triggers plus the pending/ack contract remain the fallback when a socket is
-unavailable.
+when the conversation or chat list is opened. An offline send is queued
+silently with a notice, while transport-independent failures spend the entry's
+eight-attempt budget before the message is marked failed. The queue stores
+ciphertext and routing metadata only. Notifications accelerate sync; reconnect
+and resume triggers plus the pending/ack contract remain the fallback when a
+socket is unavailable. LiveGateway recreates its presence and notification
+subscriptions whenever the socket reconnects, including after Rawly exhausts
+its own reconnect budget.
+
+History is read in 1000-message pages: the chat opens on the newest page and
+`loadOlder` fetches the page before its oldest timestamp, keeping the reader's
+scroll position anchored. The chat list and outbox page to the same storage
+ceiling.
 
 Content-key wraps use a per-device double ratchet. The envelope still carries
 one wrap per device, so the same shape can support a future group message. The
@@ -183,7 +194,8 @@ Chat media send
 
 Chat media receive
   encrypted envelope
-    ├─ download ciphertext from GET /api/media/:id
+    ├─ store the message row with the media key/nonce/mac first
+    ├─ download ciphertext from GET /api/media/:id (background, progress)
     ├─ decrypt with the key from the envelope payload
     ├─ save plaintext bytes in SQLCipher
     └─ render image, play video, or play a voice message

@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — realtime and reliability
+
+### Added
+
+- Presence changes are pushed to accepted contacts as `presence` notifications, and the server-side
+  watcher polls every 15 seconds (`PRESENCE_POLL_MS`) instead of every 3 seconds.
+- Long conversations can load older history in 1000-message pages instead of silently stopping at the
+  newest window.
+- Media uploads show upload progress in the composer, and incoming attachments download in the
+  background so a large video cannot stall text messages.
+
+### Fixed
+
+- Presence and notification subscriptions are recreated whenever the socket reconnects, including
+  after Rawly exhausts its own retry budget.
+- An offline send now shows “Queued — will send when you are online.” while the message stays in the
+  local outbox, instead of surfacing a raw transport error.
+- Outbox entries stop retrying after eight failed attempts and are marked failed instead of
+  accumulating forever.
+- The chat list and outbox no longer stop at 100 and 500 local rows; both use the storage layer's
+  1000-row page ceiling.
+- Media sent by a contact is stored as a message immediately, so a failed download can be retried by
+  tapping the bubble or on the next reconnect.
+
 ## Unreleased — chat review fixes
 
 ### Security

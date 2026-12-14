@@ -116,9 +116,13 @@ class FakeMediaGateway implements MediaGateway {
   int _next = 0;
 
   @override
-  Future<Uint8List> download(String mediaId) async {
+  Future<Uint8List> download(
+    String mediaId, {
+    void Function(double? fraction)? onProgress,
+  }) async {
     final value = remote[mediaId];
     if (value == null) throw StateError('missing media');
+    onProgress?.call(1);
     return value;
   }
 
@@ -137,10 +141,12 @@ class FakeMediaGateway implements MediaGateway {
     required Uint8List ciphertext,
     required String mimeType,
     required String recipientUserId,
+    void Function(double? fraction)? onProgress,
   }) async {
     final id = 'media-${_next++}';
     uploads.add(ciphertext);
     remote[id] = ciphertext;
+    onProgress?.call(1);
     return id;
   }
 }
@@ -176,7 +182,7 @@ class FakeRelay implements RelayRepository {
   final List<bool> typingStates = <bool>[];
   bool peerTyping = false;
   bool online = true;
-
+  RawLibException? sendError;
   @override
   Future<void> ackReceipts(List<String> receiptIds) async {
     acknowledgedReceipts.addAll(receiptIds);
@@ -225,6 +231,8 @@ class FakeRelay implements RelayRepository {
     required String toUserId,
     required Map<String, dynamic> envelope,
   }) async {
+    final error = sendError;
+    if (error != null) throw error;
     if (!online) {
       throw const RawLibException(code: 'OFFLINE', message: 'No connection');
     }
@@ -579,6 +587,9 @@ void main() {
     relay.queued.add(incoming.toJson());
 
     await store.syncIncoming();
+    // Media is fetched in the background after the message is stored; await
+    // the in-flight download before asserting on the decrypted bytes.
+    await store.retryMedia('incoming-media');
 
     final message = store.messages.value.single;
     expect(message.mediaId, 'incoming-media');
@@ -614,8 +625,9 @@ void main() {
       relay: relay,
     );
     await store.open(const Contact(id: 'bob', username: 'bob'));
-    await expectLater(store.send('offline'), throwsA(isA<RawLibException>()));
+    await store.send('offline');
 
+    expect(store.notice.value, contains('Queued'));
     expect(store.messages.value.single.state, MessageState.pending);
     expect(
       (await repository.outbox()).single.id,
@@ -627,5 +639,131 @@ void main() {
     expect(store.messages.value.single.state, MessageState.sent);
     expect(await repository.outbox(), isEmpty);
     expect(relay.sent, hasLength(1));
+  });
+
+  test('stops retrying an outbox entry after the attempt limit', () async {
+    final relay = FakeRelay()
+      ..sendError = const RawLibException(
+        code: 'FORBIDDEN',
+        message: 'This contact is unavailable',
+      );
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    await expectLater(
+      store.send('never sends'),
+      throwsA(isA<RawLibException>()),
+    );
+
+    for (var attempt = 0; attempt < ChatStore.maxOutboxAttempts; attempt++) {
+      await store.flushOutbox();
+    }
+
+    expect(store.messages.value.single.state, MessageState.failed);
+    expect(await repository.outbox(), isEmpty);
+    expect(store.notice.value, isNotNull);
+  });
+
+  test('pages older history without dropping loaded messages', () async {
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: FakeRelay(),
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    final chatId = store.chatId!;
+    final base = DateTime.utc(2026, 1, 1, 12);
+    for (var index = 0; index < 1201; index++) {
+      await repository.saveMessage(
+        LocalMessage(
+          id: 'm$index',
+          chatId: chatId,
+          peerUserId: 'bob',
+          senderUserId: 'alice',
+          body: 'body $index',
+          sentAt: base.add(Duration(seconds: index)),
+          direction: MessageDirection.outgoing,
+          state: MessageState.sent,
+        ),
+      );
+    }
+
+    await store.reloadMessages();
+    expect(store.messages.value, hasLength(1000));
+    expect(store.hasOlder.value, isTrue);
+
+    await store.loadOlder();
+    expect(store.messages.value, hasLength(1201));
+    expect(store.messages.value.first.id, 'm0');
+    expect(store.messages.value.last.id, 'm1200');
+    expect(store.hasOlder.value, isFalse);
+  });
+
+  test('retries an incoming media download that failed', () async {
+    final mediaRepository = FakeMediaRepository();
+    final mediaApi = FakeMediaGateway();
+    final crypto = MediaCryptoService();
+    final relay = FakeRelay();
+
+    final original = Uint8List.fromList(<int>[4, 3, 2, 1]);
+    final encrypted = await crypto.encrypt(original);
+    final attachment = MediaAttachment(
+      id: 'retry-media',
+      kind: MediaKind.image,
+      mimeType: 'image/jpeg',
+      size: original.length,
+      key: encrypted.key,
+      nonce: encrypted.nonce,
+      mac: encrypted.mac,
+    );
+    final incoming = await EnvelopeService().sealPayload(
+      sender: recipient,
+      senderUserId: 'bob',
+      recipients: <RecipientDevice>[
+        RecipientDevice(
+          userId: 'alice',
+          deviceId: sender.deviceId,
+          agreementPublicKey: sender.agreementPublicKey,
+          keyFingerprint: sender.keyFingerprint,
+        ),
+      ],
+      payload: <String, dynamic>{
+        'type': 'media',
+        'body': '',
+        'media': attachment.toJson(),
+      },
+      id: 'retry-media-message',
+      sentAt: DateTime.utc(2026, 1, 4),
+    );
+    relay.queued.add(incoming.toJson());
+
+    final store = await buildStore(
+      repository: repository,
+      identityService: identityService,
+      auth: auth,
+      device: recipientDevice(),
+      relay: relay,
+      mediaRepository: mediaRepository,
+      mediaApi: mediaApi,
+    );
+    await store.open(const Contact(id: 'bob', username: 'bob'));
+    await store.syncIncoming();
+    // The message is stored even though its blob is not available yet.
+    await store.retryMedia('retry-media');
+    expect(store.messages.value.single.mediaId, 'retry-media');
+    expect(mediaRepository.values, isEmpty);
+    expect(store.mediaFailed.value, contains('retry-media'));
+
+    mediaApi.remote['retry-media'] = encrypted.ciphertext;
+    await store.retryMedia('retry-media');
+    expect(mediaRepository.values['retry-media']?.bytes, original);
+    expect(store.mediaFailed.value, isNot(contains('retry-media')));
   });
 }

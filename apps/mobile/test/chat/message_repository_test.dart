@@ -128,6 +128,31 @@ void main() {
     expect(history.first.sentAt.isBefore(history.last.sentAt), isTrue);
   });
 
+  test('loads older pages before the oldest loaded message', () async {
+    final base = DateTime.utc(2026, 1, 1, 12);
+    for (var index = 0; index < 1201; index++) {
+      await repository.saveMessage(
+        message(
+          id: 'm$index',
+          body: 'body $index',
+          sentAt: base.add(Duration(seconds: index)),
+        ),
+      );
+    }
+
+    final newest = await repository.messagesFor('chat-a');
+    expect(newest, hasLength(1000));
+    expect(newest.first.id, 'm201');
+
+    final older = await repository.messagesFor(
+      'chat-a',
+      before: newest.first.sentAt,
+    );
+    expect(older, hasLength(201));
+    expect(older.first.id, 'm0');
+    expect(older.last.id, 'm200');
+  });
+
   test('never downgrades a delivery state', () async {
     final base = DateTime.utc(2026, 1, 1, 12);
     await repository.saveMessage(message(id: 'm1', body: 'hi', sentAt: base));
