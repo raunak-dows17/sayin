@@ -52,7 +52,7 @@ install and stored in secure storage.
 | `Presence:set` | action | heartbeat with `ttlSeconds` |
 | `Presence:watch` | stream | online accepted contacts and last-seen timestamps |
 | `Relay:send` | action | queue one opaque envelope for an accepted contact |
-| `Relay:pending` | read | fetch queued envelopes for this user |
+| `Relay:pending` | read | fetch queued envelopes plus quarantined ones to ack |
 | `Relay:ack` | action | remove delivered envelope ids from the queue |
 | `Relay:receipt` | action | queue a delivered/read receipt for a contact |
 | `Relay:receipts` | read | fetch queued receipts for this user |
@@ -83,8 +83,12 @@ require an active sender device. Typing state expires after six seconds.
 
 `Relay:send` requires an accepted contact, a sender device/key fingerprint
 that matches the authenticated device, and at least one wrap for an active
-recipient device. Ratcheted wraps may additionally carry `n` and `pn`. `Relay:pending` is a read: the client stores and decrypts
-each envelope, then calls `Relay:ack`. The frozen wire vector is
+recipient device. Ratcheted wraps may additionally carry `n` and `pn`.
+`Relay:pending` returns `{ "envelopes": [...], "dead": [...] }`. The client
+stores and decrypts each envelope in `envelopes`, then calls `Relay:ack`.
+Envelopes that exceeded the server's delivery-attempt limit appear in `dead`;
+the client acknowledges and drops those so a malformed envelope cannot block
+later messages. The frozen wire vector is
 [`test-vectors/envelope-v1.json`](../packages/contracts/test-vectors/envelope-v1.json).
 
 ## Media

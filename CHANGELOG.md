@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — chat review fixes
+
+### Security
+
+- Device identities are bound to the signed-in account, both locally and inside the encrypted key
+  backup. Signing in as a different account wipes the previous local database, identity, and chat
+  PIN instead of reusing them.
+- Chat locks are enforced from every entry point, including the contact list, and the conversation
+  itself shows an unlock screen for any future deep link.
+- Wiping the local database keeps the install device id so the current session stays valid.
+
+### Fixed
+
+- Long conversations returned the oldest 1000 messages; they now keep the newest window and show it
+  in chronological order.
+- Delivery state can no longer regress from read to sent when an outbox flush is delayed.
+- Envelopes that cannot be decrypted are quarantined after repeated delivery attempts instead of
+  blocking later messages.
+- The chat app bar shows a back button again, with the avatar next to the contact name.
+- The empty chats tile opens the Contacts tab instead of doing nothing.
+
+### Removed
+
+- The unused `intl` dependency and the duplicate `/chats` screen.
+
 ## 0.8.0 — realtime hardening, glass UI, and chat controls
 
 ### Added
