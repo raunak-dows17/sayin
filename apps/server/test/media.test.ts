@@ -123,4 +123,23 @@ describe('media access', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
+
+  it('only accepts raster MIME types for profile photos', async () => {
+    const { database, alice } = await users();
+    const storage = new MemoryMediaStorage();
+    await expect(
+      createMedia(database, storage, alice, {
+        kind: 'avatar',
+        mimeType: 'image/svg+xml',
+        bytes: Buffer.from('<svg/>'),
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const avatar = await createMedia(database, storage, alice, {
+      kind: 'avatar',
+      mimeType: 'image/png',
+      bytes: Buffer.from('avatar'),
+    });
+    expect(avatar.mimeType).toBe('image/png');
+  });
 });

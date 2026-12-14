@@ -130,7 +130,7 @@ function assertEnvelope(value: unknown): MessageEnvelopeV1 {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new RawLibError('VALIDATION_FAILED', '`envelope` must be an object');
   }
-  if (JSON.stringify(value).length > MAX_ENVELOPE_BYTES) {
+  if (Buffer.byteLength(JSON.stringify(value)) > MAX_ENVELOPE_BYTES) {
     throw new RawLibError('VALIDATION_FAILED', 'Envelope is too large');
   }
   const envelope = value as Record<string, unknown>;

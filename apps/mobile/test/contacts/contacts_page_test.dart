@@ -78,7 +78,9 @@ void main() {
   ) async {
     FlutterSecureStorage.setMockInitialValues(<String, String>{});
     final lock = ChatLockService();
-    await lock.setPin('1234');
+    // PBKDF2 pauses on real timers, so run key stretching outside the widget
+    // test's fake-async zone.
+    await tester.runAsync(() => lock.setPin('1234'));
 
     final store = ContactsStore(repository: FakeContactRepository());
     final prefs = ChatPreferencesStore(repository: FakePreferencesRepository());

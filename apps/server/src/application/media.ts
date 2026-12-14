@@ -8,6 +8,19 @@ const ID = /^[a-f0-9-]{36}$/;
 const MIME = /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/i;
 const MAX_CHAT_BYTES = 25 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+// Profile photos are the only media served with a caller-controlled image
+// content type. Keep the list raster-only so an avatar can never be served as
+// an executable document such as SVG.
+const AVATAR_MIME_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/heic',
+  'image/heif',
+  'image/avif',
+]);
 
 export type CreateMediaInput = {
   kind: MediaKind;
@@ -30,6 +43,11 @@ function assertMime(value: unknown): string {
   return value.toLowerCase();
 }
 
+/** Whether an avatar may be served inline as its declared image type. */
+export function isRasterImageMime(mimeType: string): boolean {
+  return AVATAR_MIME_TYPES.has(mimeType.toLowerCase());
+}
+
 export async function createMedia(
   database: Database,
   storage: MediaStorage,
@@ -50,6 +68,9 @@ export async function createMedia(
     }
     if (!mimeType.startsWith('image/')) {
       throw new RawLibError('VALIDATION_FAILED', 'Profile photos must be images');
+    }
+    if (!AVATAR_MIME_TYPES.has(mimeType)) {
+      throw new RawLibError('VALIDATION_FAILED', 'Profile photos must be raster images');
     }
   } else {
     if (bytes.length > MAX_CHAT_BYTES) {

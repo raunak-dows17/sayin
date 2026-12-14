@@ -54,7 +54,7 @@ function assertBackup(value: unknown): Record<string, unknown> {
       throw new RawLibError('VALIDATION_FAILED', `Key backup is missing ${field}`);
     }
   }
-  if (JSON.stringify(backup).length > MAX_BACKUP_BYTES) {
+  if (Buffer.byteLength(JSON.stringify(backup)) > MAX_BACKUP_BYTES) {
     throw new RawLibError('VALIDATION_FAILED', 'Key backup is too large');
   }
   return backup;

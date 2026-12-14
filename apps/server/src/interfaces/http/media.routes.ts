@@ -3,7 +3,7 @@ import multer from 'multer';
 import { RawLibError } from 'raw_lib';
 import type { Auth } from 'raw_lib/auth';
 
-import { createMedia, readMedia } from '../../application/media.js';
+import { createMedia, isRasterImageMime, readMedia } from '../../application/media.js';
 import type { Database } from '../../infrastructure/db.js';
 import type { MediaStorage } from '../../infrastructure/media-storage.js';
 
@@ -132,12 +132,17 @@ export function createMediaRouter({ auth, database, storage }: MediaRouterOption
         throw new RawLibError('VALIDATION_FAILED', '`mediaId` is required');
       }
       const { record, bytes } = await readMedia(database, storage, mediaId, user.id);
-      res.setHeader(
-        'Content-Type',
-        record.kind === 'avatar' ? record.mimeType : 'application/octet-stream',
-      );
+      // Legacy avatar rows may predate the raster-only upload check; only serve
+      // an avatar inline when its stored type is still a safe raster image.
+      const inlineAvatar = record.kind === 'avatar' && isRasterImageMime(record.mimeType);
+      res.setHeader('Content-Type', inlineAvatar ? record.mimeType : 'application/octet-stream');
       res.setHeader('Content-Length', String(bytes.length));
       res.setHeader('Cache-Control', 'private, max-age=300');
+      // Blobs are opaque or verified raster images. Never let a browser sniff
+      // a different type or execute a media response as a document.
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.setHeader('Content-Disposition', inlineAvatar ? 'inline' : 'attachment');
       res.send(bytes);
     } catch (error) {
       if (error instanceof RawLibError) {

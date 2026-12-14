@@ -151,7 +151,7 @@ See [`docs/security.md`](docs/security.md) for the full model and limitations, a
 | Milestone | Scope |
 | --- | --- |
 | **M0** | Monorepo, Express/Rawly adapter, Postgres/Redis, Flutter shell, theme, CI |
-| **M1** | Register/login/logout, device keys, encrypted key backup, SQLCipher open |
+| **M1** | Register/login, device keys, encrypted key backup, SQLCipher open |
 | **M2** | Contact search/request/accept/block, presence |
 | **M3** | E2EE envelope, known-answer vectors, local message store |
 | **M4** | Redis relay queue, pending/ack, receipts, reconnect |

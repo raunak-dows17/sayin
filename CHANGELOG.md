@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — security hardening
+
+### Security
+
+- Media downloads now send `X-Content-Type-Options: nosniff`, a `default-src 'none'; sandbox` CSP,
+  and `attachment` disposition; chat blobs stay `application/octet-stream`.
+- Profile photos are restricted to raster image MIME types, so an SVG or other executable document
+  cannot be uploaded and later served as an avatar.
+- Chat-PIN verifiers are stretched with PBKDF2-HMAC-SHA256 (120k iterations) and compared in constant
+  time; existing salted SHA-256 verifiers upgrade transparently after a successful unlock.
+- Envelope and key-backup size caps are measured in UTF-8 bytes instead of JavaScript string length.
+
+### Docs
+
+- Corrected `docs/security.md`: there is no user-facing sign-out, local data is wiped only when the
+  stored identity is missing or belongs to a different account, and the double ratchet is described
+  as wrap-layer forward secrecy rather than a full post-compromise guarantee.
+
 ## Unreleased — realtime and reliability
 
 ### Added

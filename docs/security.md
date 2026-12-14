@@ -11,7 +11,7 @@
 ## Non-goals for v1
 
 - Hiding social metadata from the server.
-- Post-compromise security / full ratchet.
+- Signal-wire compatibility or a full post-compromise-security guarantee.
 - Multi-device history synchronization.
 - Protection from a malicious client build served to a user.
 - Push notification payloads; background delivery is deferred.
@@ -37,7 +37,8 @@ new device can restore the identity after password login.
 - Passwords are sent over TLS to the server for verification; password auth is not E2EE.
 - Device registration requires an authenticated session.
 - One active device in v1; a new device revokes the old one.
-- Logout revokes the session and wipes local keys/history.
+- There is no user-facing sign-out. The app stays signed in like a messenger; the session is
+  revoked only when a different device replaces this one.
 
 ## Message encryption
 
@@ -72,6 +73,11 @@ header fails authentication.
 - Decrypted media is stored only in the device's SQLCipher database.
 - Profile photos are visible to the server and accepted contacts. They are not E2EE in v1; the app
   states this explicitly in the privacy screen.
+- Profile photos are limited to raster image MIME types (PNG, JPEG, WebP, GIF, HEIC/HEIF, AVIF), so an
+  SVG or other executable document cannot be stored as an avatar.
+- Chat media downloads are labelled `application/octet-stream` with `attachment` disposition, and all
+  media responses set `X-Content-Type-Options: nosniff` and a `default-src 'none'; sandbox` CSP so a
+  browser cannot sniff or execute a blob.
 - Upload limits are enforced server-side and in the client to avoid large-memory abuse.
 
 ## Transport
@@ -83,7 +89,7 @@ header fails authentication.
 - SSE is supported by the protocol and used as a fallback/diagnostic path.
 - The server validates envelope size, ids, sender device/key fingerprint, contact relationship, and
   that every key wrap targets an active device of the recipient. Clients dedupe stored messages by
-  envelope id.
+  envelope id. Size caps are measured in UTF-8 bytes.
 
 ## Local storage
 
@@ -91,7 +97,11 @@ header fails authentication.
 - Collection-level data lives in `RawSqliteDocumentStore`.
 - The database key is 32 random bytes in Keychain/Keystore.
 - No tokens are stored in the app database; tokens live in secure storage.
-- Logout calls `clear()` on local collections and deletes the database + key.
+- There is no user-facing sign-out. Local collections, the database, and the key are wiped only when
+  the stored identity is missing/corrupt or belongs to a different account than the restored
+  session; the install device id is kept so the current session stays valid.
+- Chat PINs are stored as a PBKDF2-HMAC-SHA256 verifier (120k iterations, per-PIN salt); a legacy
+  salted SHA-256 verifier is upgraded after a successful unlock.
 
 ## Relay and offline queue
 
@@ -123,11 +133,12 @@ Sealed sender and traffic-analysis resistance are future work.
 - A malicious server can withhold, delay, or drop messages; it cannot forge content without the
   sender key. Key substitution is surfaced by safety-number changes, but users must actually compare
   the number out of band.
-- No post-compromise security until a ratchet is added.
+- The double ratchet provides forward secrecy at the content-key wrap layer, but it is not
+  Signal-wire-compatible and does not restore security after a compromise.
 - Web storage, if added later, exposes collection names, ids, timestamps, and counts.
 - Dart cannot zeroize immutable key bytes; limit key lifetime and rotate on suspicion.
 
 ## Reporting
 
-This is a learning/resume project. Do not use it for high-risk production conversations until the
-M6 threat-model review and external review are complete.
+This is a learning/resume project. Do not use it for high-risk production conversations until a
+threat-model review and an independent external review are complete.
