@@ -1,12 +1,29 @@
 // Flutter 3.50 Material migration in tests.
 // ignore_for_file: deprecated_member_use, migrate_design_widgets
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raw_lib/raw_lib.dart';
 
+import 'package:sayin/core/security/chat_lock_service.dart';
+import 'package:sayin/features/chat/domain/chat_preferences.dart';
+import 'package:sayin/features/chat/presentation/chat_preferences_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_page.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
+
+class FakePreferencesRepository implements ChatPreferencesRepository {
+  @override
+  Future<List<ChatPreferences>> list() async => const <ChatPreferences>[
+    ChatPreferences(peerUserId: 'bob', locked: true),
+  ];
+
+  @override
+  Future<ChatPreferences?> get(String peerUserId) async => null;
+
+  @override
+  Future<void> save(ChatPreferences preferences) async {}
+}
 
 class FakeContactRepository implements ContactRepository {
   @override
@@ -54,5 +71,38 @@ void main() {
     expect(find.text('Bobby Tables'), findsOneWidget);
     expect(find.text('Unknown'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a locked contact asks for the PIN before opening', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues(<String, String>{});
+    final lock = ChatLockService();
+    await lock.setPin('1234');
+
+    final store = ContactsStore(repository: FakeContactRepository());
+    final prefs = ChatPreferencesStore(repository: FakePreferencesRepository());
+    final scope = RawScope.test(
+      setup: (scope) {
+        scope
+          ..put(store)
+          ..put(prefs)
+          ..put(lock);
+      },
+    );
+
+    await tester.pumpWidget(
+      RawScopeProvider.value(
+        scope: scope,
+        child: const MaterialApp(home: ContactsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Bobby Tables'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unlock chat'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
   });
 }

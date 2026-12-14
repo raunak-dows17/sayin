@@ -7,13 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/live/live_gateway.dart';
-import 'package:sayin/core/security/chat_lock_service.dart';
 import 'package:sayin/core/ui/glass.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
 import 'package:sayin/features/chat/presentation/chat_preferences_store.dart';
 import 'package:sayin/features/chat/presentation/chat_settings_sheet.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/chat/presentation/open_chat.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
 import 'package:sayin/features/media/presentation/contact_avatar.dart';
@@ -249,19 +249,7 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
     }());
   }
 
-  Future<void> _open(
-    ChatStore chats,
-    ChatPreferencesStore prefs,
-    ChatLockService lock,
-    Contact contact,
-  ) async {
-    if (prefs.forPeer(contact.id).locked) {
-      final unlocked = await ensureChatUnlocked(context, lock);
-      if (!unlocked || !mounted) return;
-    }
-    await chats.open(contact);
-    if (mounted) await RawNav.of(context).push('/chat');
-  }
+  Future<void> _open(Contact contact) => openChat(context, contact);
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +260,6 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
     final chats = scope.read<ChatStore>();
     final contacts = scope.read<ContactsStore>();
     final prefs = scope.read<ChatPreferencesStore>();
-    final lock = scope.read<ChatLockService>();
     final account = widget.auth?.account.value;
     final self = account == null
         ? null
@@ -317,7 +304,7 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
                 unread: selfSummary?.unreadCount ?? 0,
                 locked: prefs.forPeer(self.id).locked,
                 muted: prefs.forPeer(self.id).muted,
-                onTap: () => unawaited(_open(chats, prefs, lock, self)),
+                onTap: () => unawaited(_open(self)),
                 onLongPress: () => unawaited(
                   showChatSettingsSheet(
                     context,
@@ -341,9 +328,6 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
                 muted: prefs.forPeer(summary.peerUserId).muted,
                 onTap: () => unawaited(
                   _open(
-                    chats,
-                    prefs,
-                    lock,
                     known[summary.peerUserId] ??
                         Contact(id: summary.peerUserId, username: 'unknown'),
                   ),

@@ -13,6 +13,15 @@ class ChatLockService {
 
   final FlutterSecureStorage _storage;
   final Random _random = Random.secure();
+  final Set<String> _unlockedPeers = <String>{};
+
+  /// Whether [peerUserId] was unlocked during this app session.
+  bool isUnlocked(String peerUserId) => _unlockedPeers.contains(peerUserId);
+
+  void markUnlocked(String peerUserId) => _unlockedPeers.add(peerUserId);
+
+  /// Forgets session unlocks, e.g. after the account changes.
+  void lockAll() => _unlockedPeers.clear();
 
   Future<bool> get hasPin async {
     final value = await _storage.read(key: _key);

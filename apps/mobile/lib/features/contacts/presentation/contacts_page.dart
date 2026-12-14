@@ -8,7 +8,7 @@ import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/app/theme.dart';
 import 'package:sayin/core/ui/glass.dart';
 import 'package:sayin/features/auth/presentation/auth_store.dart';
-import 'package:sayin/features/chat/presentation/chat_store.dart';
+import 'package:sayin/features/chat/presentation/open_chat.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 import 'package:sayin/features/contacts/presentation/contacts_store.dart';
 import 'package:sayin/features/media/presentation/contact_avatar.dart';
@@ -32,18 +32,7 @@ class _ContactsPageState extends State<ContactsPage> {
     unawaited(store.refreshContacts());
   }
 
-  Future<void> _openChat(Contact contact) async {
-    final chats = RawScopeProvider.of(context).read<ChatStore>();
-    try {
-      await chats.open(contact);
-      if (mounted) await RawNav.of(context).push('/chat');
-    } on Object catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(error.toString())));
-      }
-    }
-  }
+  Future<void> _openChat(Contact contact) => openChat(context, contact);
 
   Future<void> _run(Future<void> Function() action) async {
     try {

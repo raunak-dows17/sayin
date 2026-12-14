@@ -11,8 +11,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:raw_lib/raw_lib.dart';
 import 'package:record/record.dart';
 
+import 'package:sayin/core/security/chat_lock_gate.dart';
+import 'package:sayin/core/security/chat_lock_service.dart';
 import 'package:sayin/core/ui/glass.dart';
 import 'package:sayin/features/chat/domain/message_repository.dart';
+import 'package:sayin/features/chat/presentation/chat_preferences_store.dart';
 import 'package:sayin/features/chat/presentation/chat_settings_sheet.dart';
 import 'package:sayin/features/chat/presentation/chat_store.dart';
 import 'package:sayin/features/chat/presentation/message_list.dart';
@@ -34,6 +37,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   bool _started = false;
   bool _sending = false;
   bool _recording = false;
+  bool _locked = false;
   String? _recordPath;
   ChatStore? _chats;
   Timer? _typingDebounce;
@@ -51,6 +55,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     _started = true;
     final chats = RawScopeProvider.of(context).read<ChatStore>();
     _chats = chats;
+    final peerId = chats.peer.value?.id;
+    if (peerId != null) {
+      final scope = RawScopeProvider.of(context);
+      final prefs = scope.read<ChatPreferencesStore>();
+      final lock = scope.read<ChatLockService>();
+      _locked = prefs.forPeer(peerId).locked && !lock.isUnlocked(peerId);
+    }
     unawaited(_sync(chats));
   }
 
@@ -303,78 +314,71 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 70,
-        leadingWidth: 64,
-        leading: RawBuilder(
-          builder: (context) {
-            final peer = chats.peer.value;
-            return Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: peer == null
-                    ? null
-                    : () => unawaited(
-                        showContactProfileSheet(
-                          context,
-                          contact: peer,
-                          online: chats.peerOnline,
-                          lastSeen: chats.peerLastSeen,
-                          self: peer.id == chats.auth.userId,
-                        ),
-                      ),
-                child: ContactAvatar(
-                  label: peer?.label ?? '?',
-                  mediaId: peer?.avatarMediaId,
-                  radius: 21,
-                ),
-              ),
-            );
-          },
-        ),
+        leadingWidth: 48,
+        leading: BackButton(onPressed: () => RawNav.of(context).pop()),
         title: RawBuilder(
           builder: (context) {
             final peer = chats.peer.value;
-            return InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: peer == null
-                  ? null
-                  : () => unawaited(
-                      showContactProfileSheet(
-                        context,
-                        contact: peer,
-                        online: chats.peerOnline,
-                        lastSeen: chats.peerLastSeen,
-                        self: peer.id == chats.auth.userId,
-                      ),
-                    ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      peer?.label ?? 'Chat',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      _presenceLabel(chats, peer),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: chats.peerOnline
-                            ? theme.colorScheme.secondary
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+            void openProfile() {
+              if (peer == null) return;
+              unawaited(
+                showContactProfileSheet(
+                  context,
+                  contact: peer,
+                  online: chats.peerOnline,
+                  lastSeen: chats.peerLastSeen,
+                  self: peer.id == chats.auth.userId,
                 ),
-              ),
+              );
+            }
+
+            return Row(
+              children: <Widget>[
+                InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: peer == null ? null : openProfile,
+                  child: ContactAvatar(
+                    label: peer?.label ?? '?',
+                    mediaId: peer?.avatarMediaId,
+                    radius: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: peer == null ? null : openProfile,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            peer?.label ?? 'Chat',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            _presenceLabel(chats, peer),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: chats.peerOnline
+                                  ? theme.colorScheme.secondary
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             );
           },
         ),
@@ -407,129 +411,194 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       ),
       backgroundColor: Colors.transparent,
       body: GlassBackdrop(
-        child: Column(
-          children: <Widget>[
-            RawBuilder(
-              builder: (context) => chats.safetyChanged.value
-                  ? Container(
-                      width: double.infinity,
-                      color: theme.colorScheme.errorContainer,
-                      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                      child: Row(
-                        children: <Widget>[
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            size: 18,
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
+        child: _locked
+            ? _LockedChatBody(onUnlock: () => setState(() => _locked = false))
+            : Column(
+                children: <Widget>[
+                  RawBuilder(
+                    builder: (context) => chats.safetyChanged.value
+                        ? Container(
+                            width: double.infinity,
+                            color: theme.colorScheme.errorContainer,
+                            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                            child: Row(
+                              children: <Widget>[
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 18,
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    "This contact's device key changed.",
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => unawaited(
+                                    RawNav.of(context).push('/safety'),
+                                  ),
+                                  child: const Text('Review'),
+                                ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  Expanded(
+                    child: RawBuilder(
+                      builder: (context) {
+                        final messages = chats.messages.value;
+                        if (messages.isEmpty) {
+                          return Center(
                             child: Text(
-                              "This contact's device key changed.",
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onErrorContainer,
+                              'No messages yet.\nSay hello end-to-end.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                unawaited(RawNav.of(context).push('/safety')),
-                            child: const Text('Review'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            Expanded(
-              child: RawBuilder(
-                builder: (context) {
-                  final messages = chats.messages.value;
-                  if (messages.isEmpty) {
-                    return Center(
-                      child: Text(
-                        'No messages yet.\nSay hello end-to-end.',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    );
-                  }
-                  return ChatMessageList(
-                    messages: messages,
-                    theme: theme,
-                    onMessageLongPress: (message) =>
-                        unawaited(_showMessageActions(chats, message)),
-                  );
-                },
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-                child: GlassPanel(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
-                  borderRadius: 26,
-                  blur: 18,
-                  child: Row(
-                    children: <Widget>[
-                      IconButton(
-                        tooltip: 'Photo or video',
-                        onPressed: _sending
-                            ? null
-                            : () => unawaited(_chooseMedia(chats)),
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: TextField(
-                          controller: _controller,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => unawaited(_send(chats)),
-                          onChanged: (_) => _onTypingChanged(chats),
-                          minLines: 1,
-                          maxLines: 5,
-                          decoration: const InputDecoration(
-                            hintText: 'Message',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: _recording
-                            ? 'Stop recording'
-                            : 'Voice message',
-                        onPressed: _sending
-                            ? null
-                            : () => unawaited(_toggleRecording(chats)),
-                        icon: Icon(
-                          _recording
-                              ? Icons.stop_circle_rounded
-                              : Icons.mic_none_rounded,
-                          color: _recording ? theme.colorScheme.error : null,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton.filled(
-                        onPressed: _sending || _recording
-                            ? null
-                            : () => unawaited(_send(chats)),
-                        icon: _sending
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.arrow_upward_rounded),
-                      ),
-                    ],
+                          );
+                        }
+                        return ChatMessageList(
+                          messages: messages,
+                          theme: theme,
+                          onMessageLongPress: (message) =>
+                              unawaited(_showMessageActions(chats, message)),
+                        );
+                      },
+                    ),
                   ),
-                ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                      child: GlassPanel(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
+                        borderRadius: 26,
+                        blur: 18,
+                        child: Row(
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: 'Photo or video',
+                              onPressed: _sending
+                                  ? null
+                                  : () => unawaited(_chooseMedia(chats)),
+                              icon: const Icon(
+                                Icons.add_photo_alternate_outlined,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: TextField(
+                                controller: _controller,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => unawaited(_send(chats)),
+                                onChanged: (_) => _onTypingChanged(chats),
+                                minLines: 1,
+                                maxLines: 5,
+                                decoration: const InputDecoration(
+                                  hintText: 'Message',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: _recording
+                                  ? 'Stop recording'
+                                  : 'Voice message',
+                              onPressed: _sending
+                                  ? null
+                                  : () => unawaited(_toggleRecording(chats)),
+                              icon: Icon(
+                                _recording
+                                    ? Icons.stop_circle_rounded
+                                    : Icons.mic_none_rounded,
+                                color: _recording
+                                    ? theme.colorScheme.error
+                                    : null,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            IconButton.filled(
+                              onPressed: _sending || _recording
+                                  ? null
+                                  : () => unawaited(_send(chats)),
+                              icon: _sending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.arrow_upward_rounded),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+      ),
+    );
+  }
+}
+
+class _LockedChatBody extends StatelessWidget {
+  const _LockedChatBody({required this.onUnlock});
+
+  final VoidCallback onUnlock;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scope = RawScopeProvider.of(context);
+    final chats = scope.read<ChatStore>();
+    final lock = scope.read<ChatLockService>();
+    final peerId = chats.peer.value?.id;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.lock_outline_rounded,
+              size: 46,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'This chat is locked',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Unlock to read and send messages.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 18),
+            FilledButton.icon(
+              onPressed: () async {
+                final ok = await ensureChatUnlocked(
+                  context,
+                  lock,
+                  peerUserId: peerId,
+                );
+                if (ok) onUnlock();
+              },
+              icon: const Icon(Icons.lock_open_rounded),
+              label: const Text('Unlock chat'),
             ),
           ],
         ),
