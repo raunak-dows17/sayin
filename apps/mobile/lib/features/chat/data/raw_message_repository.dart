@@ -88,14 +88,16 @@ class RawMessageRepository implements MessageRepository {
   @override
   Future<List<LocalMessage>> messagesFor(String chatId) async {
     final messages = await _messages;
+    // Newest-first keeps the most recent window for long chats; reverse back
+    // to chronological order for the bubble list.
     final documents = await messages.query(
       RawQuery(
         where: RawWhere.eq('chatId', chatId),
-        orderBy: <RawOrder>[RawOrder.asc('sentAt')],
+        orderBy: <RawOrder>[RawOrder.desc('sentAt')],
         limit: 1000,
       ),
     );
-    return documents.map((document) => document.value).toList();
+    return documents.reversed.map((document) => document.value).toList();
   }
 
   @override
@@ -183,13 +185,26 @@ class RawMessageRepository implements MessageRepository {
     final messages = await _messages;
     final message = await messages.get(id);
     if (message == null) return;
-    if (state == MessageState.delivered &&
-        (message.value.state == MessageState.delivered ||
-            message.value.state == MessageState.read)) {
+    final current = message.value.state;
+    if (state == current) return;
+    if (state == MessageState.failed) {
+      // A failed retry must not erase proof that the peer already received it.
+      if (current == MessageState.delivered || current == MessageState.read) {
+        return;
+      }
+    } else if (_stateRank(state) < _stateRank(current)) {
       return;
     }
     await messages.put(id, message.value.copyWith(state: state));
   }
+
+  static int _stateRank(MessageState state) => switch (state) {
+    MessageState.pending => 0,
+    MessageState.failed => 0,
+    MessageState.sent => 1,
+    MessageState.delivered => 2,
+    MessageState.read => 3,
+  };
 }
 
 Object? _encodeMessage(LocalMessage value) => value.toJson();

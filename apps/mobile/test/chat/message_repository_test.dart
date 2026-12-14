@@ -109,6 +109,57 @@ void main() {
     expect(await repository.outbox(), isEmpty);
   });
 
+  test('keeps the newest window of a long conversation', () async {
+    final base = DateTime.utc(2026, 1, 1, 12);
+    for (var index = 0; index < 1001; index++) {
+      await repository.saveMessage(
+        message(
+          id: 'm$index',
+          body: 'body $index',
+          sentAt: base.add(Duration(seconds: index)),
+        ),
+      );
+    }
+
+    final history = await repository.messagesFor('chat-a');
+    expect(history, hasLength(1000));
+    expect(history.first.id, 'm1');
+    expect(history.last.id, 'm1000');
+    expect(history.first.sentAt.isBefore(history.last.sentAt), isTrue);
+  });
+
+  test('never downgrades a delivery state', () async {
+    final base = DateTime.utc(2026, 1, 1, 12);
+    await repository.saveMessage(message(id: 'm1', body: 'hi', sentAt: base));
+
+    await repository.markState('m1', MessageState.read);
+    await repository.markState('m1', MessageState.sent);
+    await repository.markState('m1', MessageState.delivered);
+    await repository.markState('m1', MessageState.failed);
+    expect(
+      (await repository.messagesFor('chat-a')).single.state,
+      MessageState.read,
+    );
+
+    await repository.saveMessage(
+      message(
+        id: 'm2',
+        body: 'pending',
+        sentAt: base.add(const Duration(minutes: 1)),
+      ).copyWith(state: MessageState.pending),
+    );
+    await repository.markState('m2', MessageState.failed);
+    expect(
+      (await repository.messagesFor('chat-a')).last.state,
+      MessageState.failed,
+    );
+    await repository.markState('m2', MessageState.sent);
+    expect(
+      (await repository.messagesFor('chat-a')).last.state,
+      MessageState.sent,
+    );
+  });
+
   test('deletes a message and recomputes the chat summary', () async {
     final base = DateTime.utc(2026, 1, 1, 12);
     await repository.saveMessage(
