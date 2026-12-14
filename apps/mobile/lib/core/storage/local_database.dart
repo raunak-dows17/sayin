@@ -19,12 +19,18 @@ class SqliteLocalDatabase implements LocalDatabase {
 
   final IdentityKeyStore _keyStore;
   RawSqliteDocumentStore? _store;
+  Future<RawDocumentStore>? _opening;
 
   @override
-  Future<RawDocumentStore> open() async {
+  Future<RawDocumentStore> open() {
     final existing = _store;
-    if (existing != null) return existing;
+    if (existing != null) return Future<RawDocumentStore>.syncValue(existing);
+    return _opening ??= _openOnce().whenComplete(() {
+      _opening = null;
+    });
+  }
 
+  Future<RawDocumentStore> _openOnce() async {
     final key = await _openKey();
     final directory = await getApplicationSupportDirectory();
     final path = '${directory.path}/sayin.db';
@@ -52,6 +58,14 @@ class SqliteLocalDatabase implements LocalDatabase {
 
   @override
   Future<void> close() async {
+    final opening = _opening;
+    if (opening != null) {
+      try {
+        await opening;
+      } on Object {
+        // Opening failed; nothing to close.
+      }
+    }
     final store = _store;
     _store = null;
     await store?.close();
@@ -60,7 +74,10 @@ class SqliteLocalDatabase implements LocalDatabase {
   @override
   Future<void> wipe() async {
     await close();
-    await _keyStore.clear();
+    // Preserve the install device id: the server session is fingerprinted by
+    // it, so dropping it here would lock the current user out.
+    await _keyStore.clearIdentity();
+    await _keyStore.clearDatabaseKey();
     final directory = await getApplicationSupportDirectory();
     for (final suffix in <String>['', '-wal', '-shm', '-journal']) {
       final file = File('${directory.path}/sayin.db$suffix');

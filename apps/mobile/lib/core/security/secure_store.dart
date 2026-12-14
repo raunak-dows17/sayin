@@ -40,6 +40,13 @@ abstract interface class IdentityKeyStore {
   Future<String?> readDatabaseKey();
   Future<void> writeDatabaseKey(String value);
   Future<String> ensureDeviceId();
+
+  /// Removes the device identity but keeps the install device id.
+  Future<void> clearIdentity();
+
+  /// Removes the local database key so a wiped database cannot be reopened.
+  Future<void> clearDatabaseKey();
+
   Future<void> clear();
 }
 
@@ -76,6 +83,12 @@ class SecureKeyStore implements IdentityKeyStore {
     await _storage.write(key: _deviceIdKey, value: id);
     return id;
   }
+
+  @override
+  Future<void> clearIdentity() => _storage.delete(key: _identityKey);
+
+  @override
+  Future<void> clearDatabaseKey() => _storage.delete(key: _databaseKey);
 
   @override
   Future<void> clear() async {

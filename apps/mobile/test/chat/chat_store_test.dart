@@ -27,6 +27,12 @@ class MemoryKeyStore implements IdentityKeyStore {
   Future<void> clear() async => values.clear();
 
   @override
+  Future<void> clearDatabaseKey() async => values.remove('db');
+
+  @override
+  Future<void> clearIdentity() async => values.remove('identity');
+
+  @override
   Future<String> ensureDeviceId() async =>
       values.putIfAbsent('device', () => 'test-device');
 
