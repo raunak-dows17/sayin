@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raw_lib/raw_lib.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/core/security/secure_store.dart';
 
@@ -9,6 +10,12 @@ class MemoryIdentityKeyStore implements IdentityKeyStore {
 
   @override
   Future<void> clear() async => _values.clear();
+
+  @override
+  Future<void> clearDatabaseKey() async => _values.remove('db');
+
+  @override
+  Future<void> clearIdentity() async => _values.remove('identity');
 
   @override
   Future<String> ensureDeviceId() async {
@@ -58,6 +65,33 @@ void main() {
     expect(opened.agreementPrivateKey, identity.agreementPrivateKey);
     expect(opened.signingPublicKey, identity.signingPublicKey);
     expect(opened.platform, 'android');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('binds a sealed identity to the account that opened it', () async {
+    final source = IdentityService(keyStore: MemoryIdentityKeyStore());
+    final identity = await source.create(platform: 'ios', userId: 'user-1');
+    final backup = await source.seal(
+      identity: identity,
+      password: 'correct horse battery',
+    );
+
+    final opened = await source.open(
+      backup: backup,
+      password: 'correct horse battery',
+      platform: 'ios',
+      userId: 'user-1',
+    );
+    expect(opened.userId, 'user-1');
+
+    await expectLater(
+      source.open(
+        backup: backup,
+        password: 'correct horse battery',
+        platform: 'ios',
+        userId: 'user-2',
+      ),
+      throwsA(isA<RawLibException>()),
+    );
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('rejects a wrong password', () async {

@@ -108,12 +108,14 @@ RawScope createAppScope({
         platform: platform,
         live: live,
         profileRepository: profileRepository,
+        chatLock: scope.read<ChatLockService>(),
       ),
     )
     ..putLazy<ContactsStore>(
       (scope) => ContactsStore(
         repository: scope.read<ContactRepository>(),
         live: scope.read<LiveGateway>(),
+        auth: scope.read<AuthStore>(),
       ),
     )
     ..putLazy<ChatPreferencesStore>(

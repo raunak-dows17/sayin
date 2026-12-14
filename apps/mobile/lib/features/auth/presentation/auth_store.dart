@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/live/live_gateway.dart';
+import 'package:sayin/core/security/chat_lock_service.dart';
 import 'package:sayin/core/security/identity_service.dart';
 import 'package:sayin/core/storage/local_database.dart';
 import 'package:sayin/features/auth/domain/auth_repository.dart';
@@ -23,6 +24,7 @@ class AuthStore extends RawStore {
     required String platform,
     this.live,
     this.profileRepository,
+    this.chatLock,
   }) : _repository = repository,
        _identityService = identityService,
        _database = database,
@@ -36,6 +38,7 @@ class AuthStore extends RawStore {
   final String _platform;
   final LiveGateway? live;
   final ProfileRepository? profileRepository;
+  final ChatLockService? chatLock;
 
   final RawValue<AuthStatus> status = RawValue<AuthStatus>(
     AuthStatus.unknown,
@@ -48,6 +51,13 @@ class AuthStore extends RawStore {
   final RawValue<bool> databaseReady = RawValue<bool>(
     false,
     debugName: 'databaseReady',
+  );
+
+  /// Bumped whenever the local database is wiped because a different account
+  /// signed in. Feature stores listen to drop their in-memory snapshots.
+  final RawValue<int> localDataEpoch = RawValue<int>(
+    0,
+    debugName: 'localDataEpoch',
   );
 
   late final RawCommand<Account> login = RawCommand<Account>(
@@ -70,13 +80,27 @@ class AuthStore extends RawStore {
         status.value = AuthStatus.signedOut;
         return;
       }
-      final identity = await _identityService.load();
+      var identity = await _identityService.load();
       if (identity == null) {
         await _repository.logout();
         status.value = AuthStatus.signedOut;
         return;
       }
-      await _activate(restored);
+      if (identity.userId != null && identity.userId != restored.id) {
+        // The stored session belongs to a different account than the local
+        // identity. There is no password here to reopen that account's backup,
+        // so drop stale local data and require a fresh login.
+        await _wipeLocalState();
+        await _repository.logout();
+        status.value = AuthStatus.signedOut;
+        return;
+      }
+      if (identity.userId == null) {
+        // One-time migration for installs created before account binding.
+        identity = identity.copyWith(userId: restored.id);
+        await _identityService.save(identity);
+      }
+      await _activate(restored, identity: identity);
     } on Object catch (_) {
       status.value = AuthStatus.signedOut;
     }
@@ -92,23 +116,7 @@ class AuthStore extends RawStore {
         identifier: identifier,
         password: password,
       );
-      var identity = await _identityService.load();
-      if (identity == null) {
-        final backup = await _repository.fetchKeyBackup();
-        if (backup == null) {
-          throw const RawLibException(
-            code: 'NOT_FOUND',
-            message: 'No encrypted key backup exists for this account',
-          );
-        }
-        identity = await _identityService.open(
-          backup: backup,
-          password: password,
-          platform: _platform,
-          deviceId: _deviceId,
-        );
-        await _identityService.save(identity);
-      }
+      final identity = await _resolveIdentity(next: next, password: password);
       await _activate(next, identity: identity);
       return next;
     });
@@ -131,6 +139,7 @@ class AuthStore extends RawStore {
   }) async {
     final result = await register.runWith((_) async {
       status.value = AuthStatus.authenticating;
+      final existing = await _identityService.load();
       final identity = await _identityService.create(
         platform: _platform,
         deviceId: _deviceId,
@@ -147,8 +156,14 @@ class AuthStore extends RawStore {
         identity: identity,
         backup: backup,
       );
-      await _identityService.save(identity);
-      await _activate(next, identity: identity);
+      if (existing != null) {
+        // Registering a new account must never inherit another account's
+        // local history, even a legacy unbound identity.
+        await _wipeLocalState();
+      }
+      final bound = identity.copyWith(userId: next.id);
+      await _identityService.save(bound);
+      await _activate(next, identity: bound);
       return next;
     });
     if (result.hasError) {
@@ -160,6 +175,47 @@ class AuthStore extends RawStore {
     final value = result.dataOrNull;
     if (value == null) throw StateError('Registration returned no account');
     return value;
+  }
+
+  /// Returns the identity that belongs to [next], restoring its encrypted
+  /// backup or wiping local state left by a different account.
+  Future<DeviceIdentity> _resolveIdentity({
+    required Account next,
+    required String password,
+  }) async {
+    var identity = await _identityService.load();
+    if (identity != null && identity.userId == null) {
+      // Legacy install: only one account could exist before account binding.
+      identity = identity.copyWith(userId: next.id);
+      await _identityService.save(identity);
+    }
+    if (identity != null && identity.userId == next.id) return identity;
+
+    // Open the backup before wiping so a failed fetch keeps the old data.
+    final backup = await _repository.fetchKeyBackup();
+    if (backup == null) {
+      throw const RawLibException(
+        code: 'NOT_FOUND',
+        message: 'No encrypted key backup exists for this account',
+      );
+    }
+    final restored = await _identityService.open(
+      backup: backup,
+      password: password,
+      platform: _platform,
+      deviceId: _deviceId,
+      userId: next.id,
+    );
+    if (identity != null) await _wipeLocalState();
+    await _identityService.save(restored);
+    return restored;
+  }
+
+  Future<void> _wipeLocalState() async {
+    await _database.wipe();
+    await _identityService.clearIdentity();
+    await chatLock?.clear();
+    localDataEpoch.value = localDataEpoch.value + 1;
   }
 
   Future<void> _loadProfile() async {
@@ -190,11 +246,19 @@ class AuthStore extends RawStore {
         message: 'No device identity is available',
       );
     }
+    if (current.userId != null && current.userId != next.id) {
+      throw const RawLibException(
+        code: 'IDENTITY_MISMATCH',
+        message: 'The device identity belongs to a different account',
+      );
+    }
     await _database.open();
     databaseReady.value = true;
     account.value = next;
     status.value = AuthStatus.authenticated;
     unawaited(_loadProfile());
+    // Reconnect so the socket authenticates as the new account/session.
+    await live?.disconnect();
     unawaited(live?.connect());
     try {
       await _repository.registerDevice(current);
@@ -209,6 +273,7 @@ class AuthStore extends RawStore {
     own(status);
     own(account);
     own(databaseReady);
+    own(localDataEpoch);
     own(login);
     own(register);
   }

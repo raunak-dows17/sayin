@@ -136,6 +136,7 @@ class ChatStore extends RawStore {
   StreamSubscription<String>? _liveSubscription;
   RawSubscription? _liveConnectionSubscription;
   RawSubscription? _authSubscription;
+  RawSubscription? _dataEpochSubscription;
 
   String? get chatId => _chatId;
 
@@ -716,6 +717,10 @@ class ChatStore extends RawStore {
     _authSubscription = auth.status.listen((status) {
       if (status == AuthStatus.signedOut) _reset();
     });
+    _dataEpochSubscription = auth.localDataEpoch.listen((_) {
+      _reset();
+      unawaited(refreshChats());
+    });
     own(chats);
     own(peer);
     own(messages);
@@ -731,6 +736,8 @@ class ChatStore extends RawStore {
   Future<void> onDispose() async {
     _authSubscription?.cancel();
     _authSubscription = null;
+    _dataEpochSubscription?.cancel();
+    _dataEpochSubscription = null;
     _liveConnectionSubscription?.cancel();
     _liveConnectionSubscription = null;
     await _liveSubscription?.cancel();

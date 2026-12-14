@@ -12,6 +12,7 @@ class ChatPreferencesStore extends RawStore {
   final ChatPreferencesRepository repository;
   final AuthStore? auth;
   RawSubscription? _authSubscription;
+  RawSubscription? _dataEpochSubscription;
 
   final RawValue<Map<String, ChatPreferences>> byPeer =
       RawValue<Map<String, ChatPreferences>>(
@@ -60,11 +61,18 @@ class ChatPreferencesStore extends RawStore {
       _loaded = false;
       byPeer.value = const <String, ChatPreferences>{};
     });
+    _dataEpochSubscription = auth?.localDataEpoch.listen((_) {
+      _loaded = false;
+      byPeer.value = const <String, ChatPreferences>{};
+      unawaited(load());
+    });
   }
 
   @override
   Future<void> onDispose() async {
     _authSubscription?.cancel();
     _authSubscription = null;
+    _dataEpochSubscription?.cancel();
+    _dataEpochSubscription = null;
   }
 }

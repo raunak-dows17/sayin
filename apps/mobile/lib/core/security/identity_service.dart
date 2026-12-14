@@ -16,12 +16,14 @@ class DeviceIdentity {
     required this.signingPrivateKey,
     required this.agreementPrivateKey,
     required this.keyFingerprint,
+    this.userId,
   });
 
   factory DeviceIdentity.fromSecretJson(
     Map<String, dynamic> json, {
     String? platform,
     String? deviceId,
+    String? userId,
   }) {
     return DeviceIdentity(
       deviceId: deviceId ?? json['deviceId'] as String,
@@ -31,6 +33,7 @@ class DeviceIdentity {
       signingPrivateKey: json['signingPrivateKey'] as String,
       agreementPrivateKey: json['agreementPrivateKey'] as String,
       keyFingerprint: json['keyFingerprint'] as String,
+      userId: userId ?? json['userId'] as String?,
     );
   }
 
@@ -42,6 +45,23 @@ class DeviceIdentity {
   final String agreementPrivateKey;
   final String keyFingerprint;
 
+  /// The account this identity belongs to.
+  ///
+  /// Null only for identities created before account binding existed; they are
+  /// adopted once by the next successful login.
+  final String? userId;
+
+  DeviceIdentity copyWith({String? userId}) => DeviceIdentity(
+    deviceId: deviceId,
+    platform: platform,
+    signingPublicKey: signingPublicKey,
+    agreementPublicKey: agreementPublicKey,
+    signingPrivateKey: signingPrivateKey,
+    agreementPrivateKey: agreementPrivateKey,
+    keyFingerprint: keyFingerprint,
+    userId: userId ?? this.userId,
+  );
+
   Map<String, dynamic> toDeviceJson() => <String, dynamic>{
     'deviceId': deviceId,
     'platform': platform,
@@ -52,6 +72,7 @@ class DeviceIdentity {
 
   Map<String, dynamic> toSecretJson() => <String, dynamic>{
     ...toDeviceJson(),
+    'userId': ?userId,
     'signingPrivateKey': signingPrivateKey,
     'agreementPrivateKey': agreementPrivateKey,
   };
@@ -133,9 +154,13 @@ class IdentityService {
   Future<void> save(DeviceIdentity identity) =>
       _keyStore.writeIdentity(jsonEncode(identity.toSecretJson()));
 
+  /// Removes the stored identity while keeping the install device id.
+  Future<void> clearIdentity() => _keyStore.clearIdentity();
+
   Future<DeviceIdentity> create({
     required String platform,
     String? deviceId,
+    String? userId,
   }) async {
     final ed = Ed25519();
     final x = X25519();
@@ -158,6 +183,7 @@ class IdentityService {
       signingPrivateKey: base64Encode(signingPrivate),
       agreementPrivateKey: base64Encode(agreementPrivate),
       keyFingerprint: base64Encode(fingerprint.bytes),
+      userId: userId,
     );
   }
 
@@ -191,6 +217,7 @@ class IdentityService {
     required String password,
     required String platform,
     String? deviceId,
+    String? userId,
   }) async {
     final keyBytes = await _derive(password, base64Decode(backup.salt));
     final algorithm = AesGcm.with256bits();
@@ -211,10 +238,18 @@ class IdentityService {
         message: 'Key backup did not contain an identity',
       );
     }
+    final backupUserId = json['userId'] as String?;
+    if (backupUserId != null && userId != null && backupUserId != userId) {
+      throw const RawLibException(
+        code: 'IDENTITY_MISMATCH',
+        message: 'The key backup belongs to a different account',
+      );
+    }
     return DeviceIdentity.fromSecretJson(
       json,
       platform: platform,
       deviceId: deviceId,
+      userId: userId ?? backupUserId,
     );
   }
 

@@ -12,6 +12,8 @@ class FakeAuthRepository implements AuthRepository {
   DeviceIdentity? registeredIdentity;
   DeviceIdentity? deviceRegistration;
   bool loggedOut = false;
+  int fetchKeyBackupCalls = 0;
+  String registerAccountId = 'user-1';
 
   @override
   String? get accessToken => 'test-token';
@@ -39,7 +41,7 @@ class FakeAuthRepository implements AuthRepository {
     registeredIdentity = identity;
     this.backup = backup;
     account = Account(
-      id: 'user-1',
+      id: registerAccountId,
       email: email,
       username: username,
       displayName: displayName,
@@ -51,7 +53,10 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> logout() async => loggedOut = true;
 
   @override
-  Future<DeviceKeyBackup?> fetchKeyBackup() async => backup;
+  Future<DeviceKeyBackup?> fetchKeyBackup() async {
+    fetchKeyBackupCalls++;
+    return backup;
+  }
 
   @override
   Future<void> registerDevice(DeviceIdentity identity) async {
@@ -77,6 +82,12 @@ class MemoryIdentityKeyStore implements IdentityKeyStore {
 
   @override
   Future<void> clear() async => values.clear();
+
+  @override
+  Future<void> clearDatabaseKey() async => values.remove('db');
+
+  @override
+  Future<void> clearIdentity() async => values.remove('identity');
 
   @override
   Future<String> ensureDeviceId() async =>
@@ -171,7 +182,180 @@ void main() {
     expect(restored, isNotNull);
     expect(restored!.signingPublicKey, identity.signingPublicKey);
     expect(restored.deviceId, 'device-test-0001');
+    expect(restored.userId, 'user-1');
     expect(store.status.value, AuthStatus.authenticated);
     expect(store.databaseReady.value, isTrue);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('reuses the stored identity for the same account', () async {
+    final repository = FakeAuthRepository()
+      ..account = const Account(
+        id: 'user-1',
+        email: 'ada@example.com',
+        username: 'ada',
+      );
+    final keyStore = MemoryIdentityKeyStore();
+    final database = MemoryLocalDatabase();
+    final service = IdentityService(keyStore: keyStore);
+    final identity = await service.create(
+      platform: 'ios',
+      deviceId: 'device-test-0001',
+      userId: 'user-1',
+    );
+    await service.save(identity);
+    final store = buildStore(
+      repository: repository,
+      keyStore: keyStore,
+      database: database,
+    );
+
+    await store.loginWithPassword(
+      identifier: 'ada@example.com',
+      password: 'correct horse battery',
+    );
+
+    final loaded = await service.load();
+    expect(loaded!.signingPublicKey, identity.signingPublicKey);
+    expect(repository.fetchKeyBackupCalls, 0);
+    expect(database.wiped, isFalse);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('wipes local state when a different account signs in', () async {
+    final keyStore = MemoryIdentityKeyStore();
+    final service = IdentityService(keyStore: keyStore);
+    final oldIdentity = await service.create(
+      platform: 'ios',
+      deviceId: 'device-test-0001',
+      userId: 'user-1',
+    );
+    await service.save(oldIdentity);
+
+    final source = IdentityService(keyStore: MemoryIdentityKeyStore());
+    final newIdentity = await source.create(
+      platform: 'ios',
+      deviceId: 'device-test-0001',
+      userId: 'user-2',
+    );
+    final repository = FakeAuthRepository()
+      ..account = const Account(
+        id: 'user-2',
+        email: 'grace@example.com',
+        username: 'grace',
+      )
+      ..backup = await source.seal(
+        identity: newIdentity,
+        password: 'correct horse battery',
+      );
+    final database = MemoryLocalDatabase();
+    final store = buildStore(
+      repository: repository,
+      keyStore: keyStore,
+      database: database,
+    );
+
+    await store.loginWithPassword(
+      identifier: 'grace@example.com',
+      password: 'correct horse battery',
+    );
+
+    final loaded = await service.load();
+    expect(database.wiped, isTrue);
+    expect(repository.fetchKeyBackupCalls, 1);
+    expect(loaded!.userId, 'user-2');
+    expect(loaded.signingPublicKey, newIdentity.signingPublicKey);
+    expect(store.localDataEpoch.value, 1);
+    expect(store.status.value, AuthStatus.authenticated);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test(
+    'initialize signs out when the session does not match the identity',
+    () async {
+      final keyStore = MemoryIdentityKeyStore();
+      final service = IdentityService(keyStore: keyStore);
+      await service.save(
+        await service.create(
+          platform: 'ios',
+          deviceId: 'device-test-0001',
+          userId: 'user-1',
+        ),
+      );
+      final repository = FakeAuthRepository()
+        ..account = const Account(
+          id: 'user-2',
+          email: 'grace@example.com',
+          username: 'grace',
+        );
+      final database = MemoryLocalDatabase();
+      final store = buildStore(
+        repository: repository,
+        keyStore: keyStore,
+        database: database,
+      );
+
+      await store.initialize();
+
+      expect(database.wiped, isTrue);
+      expect(repository.loggedOut, isTrue);
+      expect(store.status.value, AuthStatus.signedOut);
+      expect(store.account.value, isNull);
+      expect(await service.load(), isNull);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('adopts a legacy identity without wiping one time', () async {
+    final keyStore = MemoryIdentityKeyStore();
+    final service = IdentityService(keyStore: keyStore);
+    await service.save(
+      await service.create(platform: 'ios', deviceId: 'device-test-0001'),
+    );
+    final repository = FakeAuthRepository()
+      ..account = const Account(
+        id: 'user-1',
+        email: 'ada@example.com',
+        username: 'ada',
+      );
+    final database = MemoryLocalDatabase();
+    final store = buildStore(
+      repository: repository,
+      keyStore: keyStore,
+      database: database,
+    );
+
+    await store.initialize();
+
+    expect(database.wiped, isFalse);
+    expect(store.status.value, AuthStatus.authenticated);
+    expect((await service.load())!.userId, 'user-1');
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('registering a second account wipes the first account data', () async {
+    final keyStore = MemoryIdentityKeyStore();
+    final service = IdentityService(keyStore: keyStore);
+    await service.save(
+      await service.create(
+        platform: 'ios',
+        deviceId: 'device-test-0001',
+        userId: 'user-1',
+      ),
+    );
+    final repository = FakeAuthRepository()..registerAccountId = 'user-2';
+    final database = MemoryLocalDatabase();
+    final store = buildStore(
+      repository: repository,
+      keyStore: keyStore,
+      database: database,
+    );
+
+    await store.registerAccount(
+      email: 'grace@example.com',
+      username: 'grace',
+      password: 'correct horse battery',
+    );
+
+    final loaded = await service.load();
+    expect(database.wiped, isTrue);
+    expect(loaded!.userId, 'user-2');
+    expect(store.status.value, AuthStatus.authenticated);
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

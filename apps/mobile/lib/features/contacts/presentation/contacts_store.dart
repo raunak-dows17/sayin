@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:raw_lib/raw_lib.dart';
 
 import 'package:sayin/core/live/live_gateway.dart';
+import 'package:sayin/features/auth/presentation/auth_store.dart';
 import 'package:sayin/features/contacts/domain/contact_repository.dart';
 
 /// Reactive contact list, search, and presence.
 class ContactsStore extends RawStore {
-  ContactsStore({required this.repository, this.live});
+  ContactsStore({required this.repository, this.live, this.auth});
 
   final ContactRepository repository;
   final LiveGateway? live;
+  final AuthStore? auth;
+  RawSubscription? _dataEpochSubscription;
 
   final RawValue<ContactSnapshot> contacts = RawValue<ContactSnapshot>(
     const ContactSnapshot(),
@@ -85,5 +90,15 @@ class ContactsStore extends RawStore {
     own(contacts);
     own(refresh);
     own(search);
+    _dataEpochSubscription = auth?.localDataEpoch.listen((_) {
+      contacts.value = const ContactSnapshot();
+      unawaited(refreshContacts());
+    });
+  }
+
+  @override
+  Future<void> onDispose() async {
+    _dataEpochSubscription?.cancel();
+    _dataEpochSubscription = null;
   }
 }
