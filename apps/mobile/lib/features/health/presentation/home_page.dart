@@ -20,7 +20,10 @@ import 'package:sayin/features/media/presentation/contact_avatar.dart';
 
 /// The chats tab: every conversation, newest first.
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.onOpenContacts});
+
+  /// Switches the shell to the Contacts tab from the empty state.
+  final VoidCallback? onOpenContacts;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +49,11 @@ class HomePage extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              _ChatList(auth: auth, theme: theme),
+              _ChatList(
+                auth: auth,
+                theme: theme,
+                onOpenContacts: onOpenContacts,
+              ),
             ],
           ),
         ),
@@ -185,10 +192,15 @@ class _Header extends StatelessWidget {
 }
 
 class _ChatList extends StatefulWidget {
-  const _ChatList({required this.auth, required this.theme});
+  const _ChatList({
+    required this.auth,
+    required this.theme,
+    this.onOpenContacts,
+  });
 
   final AuthStore? auth;
   final ThemeData theme;
+  final VoidCallback? onOpenContacts;
 
   @override
   State<_ChatList> createState() => _ChatListState();
@@ -357,7 +369,7 @@ class _ChatListState extends State<_ChatList> with WidgetsBindingObserver {
                     title: const Text('Start a conversation'),
                     subtitle: const Text('Find someone in the Contacts tab.'),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () {},
+                    onTap: widget.onOpenContacts,
                   ),
                 ),
               ),

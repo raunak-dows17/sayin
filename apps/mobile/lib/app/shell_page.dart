@@ -18,11 +18,13 @@ class _ShellPageState extends State<ShellPage> {
   int _index = 0;
   final Set<int> _visited = <int>{0};
 
-  static const List<Widget> _pages = <Widget>[
-    HomePage(),
-    ContactsPage(),
-    ProfilePage(),
+  late final List<Widget> _pages = <Widget>[
+    HomePage(onOpenContacts: _openContacts),
+    const ContactsPage(),
+    const ProfilePage(),
   ];
+
+  void _openContacts() => _select(1);
 
   void _select(int index) {
     setState(() {
