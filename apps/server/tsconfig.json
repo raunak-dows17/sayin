@@ -13,7 +13,7 @@
     "verbatimModuleSyntax": true,
     "esModuleInterop": true,
     "types": ["node", "vitest/globals"],
-    "baseUrl": ".",
+    // "baseUrl": ".",
     "paths": {
       "@sayin/contracts": ["../../packages/contracts/src/index.ts"]
     }
